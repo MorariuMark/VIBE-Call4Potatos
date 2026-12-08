@@ -115,7 +115,7 @@ export function TopBar({
   return (
     <div
       data-testid="hud-topbar"
-      className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-1.5"
+      className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-1.5 max-w-[calc(100vw-20px)]"
     >
       <div className="wood-panel p-1.5 flex items-center gap-2">
         <div
@@ -211,7 +211,7 @@ export function TopBar({
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
         <button
           type="button"
           data-testid="toggle-edit-mode-btn"

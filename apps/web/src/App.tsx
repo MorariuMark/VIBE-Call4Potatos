@@ -1417,7 +1417,7 @@ export function App() {
                   type="button"
                   data-testid="game-toast-action"
                   onClick={() => handleToastAction(toast.action!.kind)}
-                  className="pixel-btn px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0"
+                  className="zone-chip active px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0"
                 >
                   {toast.action.label}
                 </button>

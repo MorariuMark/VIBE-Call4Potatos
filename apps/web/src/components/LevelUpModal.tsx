@@ -31,7 +31,7 @@ export function LevelUpModal({ level, onClose }: LevelUpModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close level up"
-            className="pixel-btn px-2 py-0.5 text-[10px]"
+            className="zone-chip pixel-font px-2 py-0.5 text-[10px] font-bold"
           >
             ✕
           </button>
@@ -68,7 +68,7 @@ export function LevelUpModal({ level, onClose }: LevelUpModalProps) {
           type="button"
           data-testid="level-up-close-btn"
           onClick={onClose}
-          className="pixel-btn pixel-btn-green py-2 text-xs font-bold"
+          className="pixel-font w-full rounded border-2 border-[#1c4f13] bg-[#2f7d22] hover:bg-[#379428] py-2 text-xs font-bold text-[#f4ffe8] shadow cursor-pointer active:scale-[0.99] transition-transform"
         >
           🌱 Keep Farming!
         </button>

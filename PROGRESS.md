@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S1.9
+## Next Task: S2.1
 
 ## Current Status
-- **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
+- **Active Phase:** Sprint 2 — Goals, Onboarding & Passive Water
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `phase-0-complete` (`368e456`)
+- **Last Verified Commit:** `sprint-1-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -42,7 +42,7 @@
 - [x] S1.6 1-tap smart farming, drag-swipe batching (`POST /plots/batch`) & dynamic hotbar (`BUG-004`)
 - [x] S1.7 Level-up celebration (`LEVEL_UNLOCKS`) & actionable error toasts (`BUG-006`)
 - [x] S1.8 Settings persistence (graphics, audio, camera preset)
-- [ ] S1.9 Sprint 1 Bug Bash & Playtest A (`sprint-1-complete`)
+- [x] S1.9 Sprint 1 Bug Bash & Playtest A (`sprint-1-complete`)
 
 ### Sprint 2 — Goals, Onboarding & Passive Water
 - [ ] S2.1 Backed-water solvency ledger (`backed_water_spent`, `gold_minted_total`)
