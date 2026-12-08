@@ -9,6 +9,7 @@ import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
+import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
 import {
   assertCropId,
   assertGridCoord,
@@ -32,6 +33,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const db = openSqliteDatabase(options.dbPath);
   const repo = new FarmRepository(db, runtime);
   const minigameRepo = new MinigameRepository(db, repo, runtime);
+  const plotBatchRepo = new PlotBatchRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -126,6 +128,32 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/plots/:plotId/compost', async (req) => {
     const { id, plotId } = req.params as { id: string; plotId: string };
     return { profile: repo.compostPlot(id, plotId) };
+  });
+
+  app.post('/api/profiles/:id/plots/batch', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { actions?: unknown };
+    if (!Array.isArray(body.actions) || body.actions.length === 0 || body.actions.length > 32) {
+      throw new DomainError(400, 'INVALID_BATCH', 'actions must be an array of 1..32 items');
+    }
+    const actions = body.actions.map((entry) => {
+      if (!entry || typeof entry !== 'object') {
+        throw new DomainError(400, 'INVALID_BATCH', 'Invalid batch action entry');
+      }
+      const raw = entry as Record<string, unknown>;
+      const plotId = assertNonEmptyString(raw.plotId, 'plotId', 64);
+      if (
+        raw.action !== 'plant' &&
+        raw.action !== 'water' &&
+        raw.action !== 'harvest' &&
+        raw.action !== 'compost'
+      ) {
+        throw new DomainError(400, 'INVALID_BATCH_ACTION', 'action must be plant, water, harvest, or compost');
+      }
+      const cropId = raw.action === 'plant' ? assertCropId(raw.cropId) : undefined;
+      return { plotId, action: raw.action, cropId } as const;
+    });
+    return plotBatchRepo.runBatch(id, actions);
   });
 
   app.patch('/api/profiles/:id/auto-farm', async (req) => {

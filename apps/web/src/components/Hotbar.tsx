@@ -1,16 +1,109 @@
-import type { HotbarToolId } from '@valleyyield/shared';
+import { CROP_CONFIGS, type CropId, type HotbarToolId } from '@valleyyield/shared';
 
 interface HotbarProps {
   activeTool: HotbarToolId;
+  level: number;
   inventory: Record<string, number>;
   onSelectTool: (tool: HotbarToolId, label: string) => void;
   onOpenShed: () => void;
 }
 
-export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: HotbarProps) {
-  const wheatSeeds = inventory['seed:wheat'] ?? 0;
-  const potatoSeeds = inventory['seed:potato'] ?? 0;
-  const tomatoSeeds = inventory['seed:tomato'] ?? 0;
+export function toolIdToCropId(tool: HotbarToolId): CropId | null {
+  switch (tool) {
+    case 'wheat_seeds':
+      return 'wheat';
+    case 'potato_seeds':
+      return 'potato';
+    case 'tomato_seeds':
+      return 'tomato';
+    case 'carrot_seeds':
+      return 'carrot';
+    case 'corn_seeds':
+      return 'corn';
+    case 'pumpkin_seeds':
+      return 'pumpkin';
+    case 'golden_berry_seeds':
+      return 'golden_berry';
+    default:
+      return null;
+  }
+}
+
+function SeedPixelIcon({ cropId }: { cropId: CropId }) {
+  switch (cropId) {
+    case 'wheat':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="7" y="9" width="2" height="5" fill="#c9932c" />
+          <rect x="5" y="5" width="6" height="5" fill="#f5cc47" />
+          <rect x="6" y="3" width="4" height="3" fill="#ffe67d" />
+        </svg>
+      );
+    case 'potato':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="4" y="6" width="8" height="6" fill="#c98e46" />
+          <rect x="5" y="7" width="4" height="3" fill="#e6b065" />
+          <rect x="9" y="9" width="1" height="1" fill="#825320" />
+        </svg>
+      );
+    case 'tomato':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="7" y="3" width="2" height="2" fill="#46ab27" />
+          <rect x="4" y="5" width="8" height="7" fill="#e62b22" />
+          <rect x="5" y="6" width="2" height="2" fill="#ff8f87" />
+        </svg>
+      );
+    case 'carrot':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="6" y="2" width="4" height="3" fill="#49b528" />
+          <rect x="5" y="5" width="6" height="4" fill="#f27918" />
+          <rect x="6" y="9" width="4" height="4" fill="#d9600d" />
+          <rect x="7" y="13" width="2" height="1" fill="#b34905" />
+        </svg>
+      );
+    case 'corn':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="6" y="3" width="4" height="8" fill="#ffd633" />
+          <rect x="4" y="8" width="2" height="5" fill="#52b830" />
+          <rect x="10" y="8" width="2" height="5" fill="#52b830" />
+          <rect x="6" y="11" width="4" height="3" fill="#3c9120" />
+        </svg>
+      );
+    case 'pumpkin':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="7" y="3" width="2" height="2" fill="#4a8021" />
+          <rect x="3" y="5" width="10" height="8" fill="#ff771a" />
+          <rect x="6" y="5" width="4" height="8" fill="#ff9842" />
+        </svg>
+      );
+    case 'golden_berry':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="6" y="3" width="4" height="2" fill="#5ec746" />
+          <rect x="4" y="5" width="8" height="7" fill="#ffd93b" />
+          <rect x="5" y="6" width="3" height="3" fill="#fff8b0" />
+        </svg>
+      );
+  }
+}
+
+export function Hotbar({ activeTool, level, inventory, onSelectTool, onOpenShed }: HotbarProps) {
+  const seedSlots = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
+    .filter((crop) => level >= crop.unlockLevel || (inventory[`seed:${crop.id}`] ?? 0) > 0)
+    .map((crop) => {
+      const count = inventory[`seed:${crop.id}`] ?? 0;
+      return {
+        id: `${crop.id}_seeds` as HotbarToolId,
+        label: `${crop.name} Seeds (x${count})`,
+        count,
+        icon: <SeedPixelIcon cropId={crop.id} />,
+      };
+    });
 
   const slots: {
     id: HotbarToolId;
@@ -21,7 +114,7 @@ export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: Hotb
   }[] = [
     {
       id: 'hoe',
-      label: 'Copper Hoe (Harvest / Compost)',
+      label: 'Copper Hoe (Smart Farm / Harvest)',
       icon: (
         <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
           <rect x="3" y="11" width="2" height="2" fill="#7a4520" />
@@ -59,45 +152,10 @@ export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: Hotb
         </svg>
       ),
     },
-    {
-      id: 'wheat_seeds',
-      label: `Wheat Seeds (x${wheatSeeds})`,
-      count: wheatSeeds,
-      icon: (
-        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
-          <rect x="7" y="9" width="2" height="5" fill="#c9932c" />
-          <rect x="5" y="5" width="6" height="5" fill="#f5cc47" />
-          <rect x="6" y="3" width="4" height="3" fill="#ffe67d" />
-        </svg>
-      ),
-    },
-    {
-      id: 'potato_seeds',
-      label: `Potato Seeds (x${potatoSeeds})`,
-      count: potatoSeeds,
-      icon: (
-        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
-          <rect x="4" y="6" width="8" height="6" fill="#c98e46" />
-          <rect x="5" y="7" width="4" height="3" fill="#e6b065" />
-          <rect x="9" y="9" width="1" height="1" fill="#825320" />
-        </svg>
-      ),
-    },
-    {
-      id: 'tomato_seeds',
-      label: `Tomato Seeds (x${tomatoSeeds})`,
-      count: tomatoSeeds,
-      icon: (
-        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
-          <rect x="7" y="3" width="2" height="2" fill="#46ab27" />
-          <rect x="4" y="5" width="8" height="7" fill="#e62b22" />
-          <rect x="5" y="6" width="2" height="2" fill="#ff8f87" />
-        </svg>
-      ),
-    },
+    ...seedSlots,
     {
       id: 'shed_inspect',
-      label: 'Shed & Market',
+      label: 'Shed & Storage',
       onClick: onOpenShed,
       icon: (
         <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
@@ -109,7 +167,7 @@ export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: Hotb
     },
     {
       id: 'lantern',
-      label: 'Inspect Plot',
+      label: 'Inspect Plot (Open Modal)',
       icon: (
         <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
           <rect x="6" y="3" width="4" height="2" fill="#3a404a" />
@@ -124,7 +182,7 @@ export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: Hotb
   return (
     <div
       data-testid="hud-hotbar"
-      className="pointer-events-auto absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 wood-panel p-1 sm:p-1.5 flex items-center gap-1 max-w-[calc(100%-16px)]"
+      className="pointer-events-auto absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 wood-panel p-1 sm:p-1.5 flex items-center gap-1 max-w-[calc(100%-16px)] overflow-x-auto"
     >
       {slots.map((slot) => (
         <button
@@ -139,7 +197,7 @@ export function Hotbar({ activeTool, inventory, onSelectTool, onOpenShed }: Hotb
               onSelectTool(slot.id, slot.label);
             }
           }}
-          className={`hotbar-slot ${activeTool === slot.id ? 'active' : ''}`}
+          className={`hotbar-slot shrink-0 ${activeTool === slot.id ? 'active' : ''}`}
         >
           {slot.icon}
           {typeof slot.count === 'number' && (

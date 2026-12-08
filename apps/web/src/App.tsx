@@ -12,6 +12,7 @@ import {
   type GridRotation,
   type HotbarToolId,
   type PlacementRecord,
+  type PlotBatchAction,
   type ProfileSnapshot,
   type ProfileSummary,
   type TimeOfDay,
@@ -43,7 +44,7 @@ import {
 } from './components/FloatingRewardsLayer.js';
 import { FpsCounter } from './components/FpsCounter.js';
 import { GraphicsDrawer } from './components/GraphicsDrawer.js';
-import { Hotbar } from './components/Hotbar.js';
+import { Hotbar, toolIdToCropId } from './components/Hotbar.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
@@ -120,6 +121,10 @@ export function App() {
 
   const profileRef = useRef<ProfileSnapshot | null>(null);
   profileRef.current = profile;
+  const activeToolRef = useRef<HotbarToolId>(activeTool);
+  activeToolRef.current = activeTool;
+  const busyRef = useRef(false);
+  busyRef.current = busy;
   const draftPlacementsRef = useRef<PlacementRecord[]>([]);
   draftPlacementsRef.current = draftPlacements;
   const serverClockOffsetRef = useRef<number>(0);
@@ -380,18 +385,140 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [refreshProfile, triggerAutoFarm]);
 
-  const handleStarterPlotClick = useCallback((plotId: string) => {
-    setFarmModalTab(null);
-    setDevModalOpen(false);
-    setWellModalOpen(false);
-    setMarketModalOpen(false);
-    setWoodpileModalOpen(false);
-    setAutoFarmModalOpen(false);
-    setOrderBoardOpen(false);
-    setBoatDockOpen(false);
-    setSelectedSprinklerId(null);
-    setSelectedPlotId(plotId);
-  }, []);
+  const handlePlantPlot = useCallback(
+    (plotId: string, cropId: CropId) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      void runAction(async () => {
+        const res = await apiClient.plantCrop(snap.id, plotId, cropId);
+        applySnapshot(res.profile);
+        audioRef.current?.playPlant();
+        managerRef.current?.performFarmerAction(plotId, 'plant', true);
+        showToast(`Planted ${CROP_CONFIGS[cropId].name}! Water within 2h.`);
+      });
+    },
+    [applySnapshot, runAction, showToast],
+  );
+
+  const handleWaterPlot = useCallback(
+    (plotId: string) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      void runAction(async () => {
+        const res = await apiClient.waterPlot(snap.id, plotId);
+        applySnapshot(res.profile);
+        audioRef.current?.playWater();
+        managerRef.current?.performFarmerAction(plotId, 'water', true);
+        showToast('Plot watered! Crop is growing.');
+      });
+    },
+    [applySnapshot, runAction, showToast],
+  );
+
+  const handleHarvestPlot = useCallback(
+    (plotId: string) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      void runAction(async () => {
+        const res = await apiClient.harvestPlot(snap.id, plotId);
+        applySnapshot(res.profile);
+        if (res.harvested.goldenHarvest) {
+          audioRef.current?.playGoldenHarvest();
+          pushFloatingReward(
+            `✨ GOLDEN HARVEST! +${res.harvested.bonusBucks} B`,
+            'golden',
+            50,
+            36,
+          );
+        } else {
+          audioRef.current?.playHarvest();
+        }
+        pushFloatingReward(
+          `+${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}`,
+          'crop',
+          44,
+          46,
+        );
+        pushFloatingReward(`+${res.harvested.xpGained} XP`, 'xp', 54, 42);
+        managerRef.current?.performFarmerAction(plotId, 'harvest', true);
+        showToast(
+          res.harvested.goldenHarvest
+            ? `✨ Golden Harvest! ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name} (+${res.harvested.bonusBucks} B, +${res.harvested.xpGained} XP)`
+            : `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
+        );
+      });
+    },
+    [applySnapshot, pushFloatingReward, runAction, showToast],
+  );
+
+  const handleCompostPlot = useCallback(
+    (plotId: string) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      void runAction(async () => {
+        const res = await apiClient.compostPlot(snap.id, plotId);
+        applySnapshot(res.profile);
+        audioRef.current?.playPlant();
+        pushFloatingReward('+2 B', 'bucks', 48, 44);
+        managerRef.current?.performFarmerAction(plotId, 'compost', true);
+        showToast('Composted withered crop (+2 B, +1 Wheat Seed, 0 HG)');
+      });
+    },
+    [applySnapshot, pushFloatingReward, runAction, showToast],
+  );
+
+  const handleStarterPlotClick = useCallback(
+    (plotId: string) => {
+      setFarmModalTab(null);
+      setDevModalOpen(false);
+      setWellModalOpen(false);
+      setMarketModalOpen(false);
+      setWoodpileModalOpen(false);
+      setAutoFarmModalOpen(false);
+      setOrderBoardOpen(false);
+      setBoatDockOpen(false);
+      setSelectedSprinklerId(null);
+
+      const snap = profileRef.current;
+      const plot = snap?.plots.find((p) => p.plotId === plotId);
+      if (!snap || !plot || activeToolRef.current === 'lantern' || busyRef.current) {
+        setSelectedPlotId(plotId);
+        return;
+      }
+
+      const stage = evaluatePlotState(
+        { cropId: plot.cropId, plantedAtMs: plot.plantedAtMs, wateredAtMs: plot.wateredAtMs },
+        Date.now() + serverClockOffsetRef.current,
+      ).stage;
+
+      if (stage === 'mature') {
+        handleHarvestPlot(plotId);
+        return;
+      }
+      if (stage === 'planted_dry') {
+        handleWaterPlot(plotId);
+        return;
+      }
+      if (stage === 'withered') {
+        handleCompostPlot(plotId);
+        return;
+      }
+      if (stage === 'empty') {
+        const cropId = toolIdToCropId(activeToolRef.current);
+        if (
+          cropId &&
+          snap.level >= CROP_CONFIGS[cropId].unlockLevel &&
+          (snap.inventory[`seed:${cropId}`] ?? 0) >= 1
+        ) {
+          handlePlantPlot(plotId, cropId);
+          return;
+        }
+      }
+
+      setSelectedPlotId(plotId);
+    },
+    [handleCompostPlot, handleHarvestPlot, handlePlantPlot, handleWaterPlot],
+  );
 
   const handleSprinklerClick = useCallback((sprinklerId: string) => {
     setFarmModalTab(null);
@@ -821,17 +948,110 @@ export function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  const readyPlotCount = useMemo(() => {
-    if (!profile) return 0;
+  const { readyPlotCount, dryPlotCount } = useMemo(() => {
+    if (!profile) return { readyPlotCount: 0, dryPlotCount: 0 };
     const nowServerMs = liveTickMs + serverClockOffsetRef.current;
-    return profile.plots.filter(
-      (p) =>
-        evaluatePlotState(
-          { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
-          nowServerMs,
-        ).stage === 'mature',
-    ).length;
+    let ready = 0;
+    let dry = 0;
+    for (const p of profile.plots) {
+      const stage = evaluatePlotState(
+        { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
+        nowServerMs,
+      ).stage;
+      if (stage === 'mature') ready++;
+      else if (stage === 'planted_dry') dry++;
+    }
+    return { readyPlotCount: ready, dryPlotCount: dry };
   }, [liveTickMs, profile]);
+
+  const handleBatchHarvest = useCallback(() => {
+    const snap = profileRef.current;
+    if (!snap || busyRef.current) return;
+    const nowServerMs = Date.now() + serverClockOffsetRef.current;
+    const actions: PlotBatchAction[] = snap.plots
+      .filter(
+        (p) =>
+          evaluatePlotState(
+            { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
+            nowServerMs,
+          ).stage === 'mature',
+      )
+      .map((p) => ({ action: 'harvest', plotId: p.plotId }));
+    if (actions.length === 0) return;
+
+    void runAction(async () => {
+      const res = await apiClient.runPlotBatch(snap.id, actions);
+      applySnapshot(res.profile);
+      const okItems = res.results.filter((r) => r.ok);
+      const failedItems = res.results.filter((r) => !r.ok);
+      if (okItems.length > 0) {
+        let totalQty = 0;
+        let totalXp = 0;
+        let goldenBucks = 0;
+        for (const item of okItems) {
+          if (item.harvested) {
+            totalQty += item.harvested.quantity;
+            totalXp += item.harvested.xpGained;
+            if (item.harvested.goldenHarvest) {
+              goldenBucks += item.harvested.bonusBucks;
+            }
+          }
+        }
+        if (goldenBucks > 0) {
+          audioRef.current?.playGoldenHarvest();
+          pushFloatingReward(`✨ GOLDEN HARVEST! +${goldenBucks} B`, 'golden', 50, 36);
+        } else {
+          audioRef.current?.playHarvest();
+        }
+        pushFloatingReward(`+${totalQty} Crops`, 'crop', 44, 46);
+        pushFloatingReward(`+${totalXp} XP`, 'xp', 56, 42);
+        managerRef.current?.performFarmerAction(okItems[okItems.length - 1].plotId, 'harvest', true);
+        const partialNote =
+          failedItems.length > 0
+            ? ` (${failedItems.length} skipped: ${failedItems[0].message ?? failedItems[0].errorCode})`
+            : '';
+        showToast(`Harvested ${okItems.length} plots (+${totalQty} crops, +${totalXp} XP)!${partialNote}`);
+      } else if (failedItems.length > 0) {
+        audioRef.current?.playError();
+        showToast(failedItems[0].message ?? 'Could not harvest plots');
+      }
+    });
+  }, [applySnapshot, pushFloatingReward, runAction, showToast]);
+
+  const handleBatchWater = useCallback(() => {
+    const snap = profileRef.current;
+    if (!snap || busyRef.current) return;
+    const nowServerMs = Date.now() + serverClockOffsetRef.current;
+    const actions: PlotBatchAction[] = snap.plots
+      .filter(
+        (p) =>
+          evaluatePlotState(
+            { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
+            nowServerMs,
+          ).stage === 'planted_dry',
+      )
+      .map((p) => ({ action: 'water', plotId: p.plotId }));
+    if (actions.length === 0) return;
+
+    void runAction(async () => {
+      const res = await apiClient.runPlotBatch(snap.id, actions);
+      applySnapshot(res.profile);
+      const okItems = res.results.filter((r) => r.ok);
+      const failedItems = res.results.filter((r) => !r.ok);
+      if (okItems.length > 0) {
+        audioRef.current?.playWater();
+        managerRef.current?.performFarmerAction(okItems[okItems.length - 1].plotId, 'water', true);
+        const partialNote =
+          failedItems.length > 0
+            ? ` (${failedItems.length} skipped: ${failedItems[0].message ?? failedItems[0].errorCode})`
+            : '';
+        showToast(`Watered ${okItems.length} plots!${partialNote}`);
+      } else if (failedItems.length > 0) {
+        audioRef.current?.playError();
+        showToast(failedItems[0].message ?? 'Could not water plots');
+      }
+    });
+  }, [applySnapshot, runAction, showToast]);
 
   const getPlotMarkers = useCallback(
     (plots: ProfileSnapshot['plots'], nowMs: number) =>
@@ -1217,7 +1437,11 @@ export function App() {
                 devToolsEnabled={devToolsEnabled}
                 editMode={editMode}
                 readyPlotCount={readyPlotCount}
+                dryPlotCount={dryPlotCount}
+                busy={busy}
                 onFocusReadyPlots={() => handleSelectPreset('plots')}
+                onBatchHarvest={handleBatchHarvest}
+                onBatchWater={handleBatchWater}
                 onOpenFarmModal={(tab) => {
                   setMarketModalOpen(false);
                   setWoodpileModalOpen(false);
@@ -1255,6 +1479,7 @@ export function App() {
               {!editMode && (
                 <Hotbar
                   activeTool={activeTool}
+                  level={profile.level}
                   inventory={profile.inventory}
                   onSelectTool={handleSelectTool}
                   onOpenShed={handleOpenShed}
@@ -1345,63 +1570,10 @@ export function App() {
               plot={selectedPlot}
               busy={busy}
               onClose={() => setSelectedPlotId(null)}
-              onPlant={(plotId, cropId) => {
-                void runAction(async () => {
-                  const res = await apiClient.plantCrop(profile.id, plotId, cropId);
-                  applySnapshot(res.profile);
-                  audioRef.current?.playPlant();
-                  managerRef.current?.performFarmerAction(plotId, 'plant', true);
-                  showToast(`Planted ${CROP_CONFIGS[cropId].name}! Water within 2h.`);
-                });
-              }}
-              onWater={(plotId) => {
-                void runAction(async () => {
-                  const res = await apiClient.waterPlot(profile.id, plotId);
-                  applySnapshot(res.profile);
-                  audioRef.current?.playWater();
-                  managerRef.current?.performFarmerAction(plotId, 'water', true);
-                  showToast('Plot watered! Crop is growing.');
-                });
-              }}
-              onHarvest={(plotId) => {
-                void runAction(async () => {
-                  const res = await apiClient.harvestPlot(profile.id, plotId);
-                  applySnapshot(res.profile);
-                  if (res.harvested.goldenHarvest) {
-                    audioRef.current?.playGoldenHarvest();
-                    pushFloatingReward(
-                      `✨ GOLDEN HARVEST! +${res.harvested.bonusBucks} B`,
-                      'golden',
-                      50,
-                      36,
-                    );
-                  } else {
-                    audioRef.current?.playHarvest();
-                  }
-                  pushFloatingReward(
-                    `+${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}`,
-                    'crop',
-                    44,
-                    46,
-                  );
-                  pushFloatingReward(`+${res.harvested.xpGained} XP`, 'xp', 54, 42);
-                  managerRef.current?.performFarmerAction(plotId, 'harvest', true);
-                  showToast(
-                    res.harvested.goldenHarvest
-                      ? `✨ Golden Harvest! ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name} (+${res.harvested.bonusBucks} B, +${res.harvested.xpGained} XP)`
-                      : `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
-                  );
-                });
-              }}
-              onCompost={(plotId) => {
-                void runAction(async () => {
-                  const res = await apiClient.compostPlot(profile.id, plotId);
-                  applySnapshot(res.profile);
-                  audioRef.current?.playPlant();
-                  managerRef.current?.performFarmerAction(plotId, 'compost', true);
-                  showToast('Composted withered crop (+2 B, +1 Wheat Seed, 0 HG)');
-                });
-              }}
+              onPlant={handlePlantPlot}
+              onWater={handleWaterPlot}
+              onHarvest={handleHarvestPlot}
+              onCompost={handleCompostPlot}
               onOpenSeedShop={() => {
                 setSelectedPlotId(null);
                 setFarmModalTab('shop');

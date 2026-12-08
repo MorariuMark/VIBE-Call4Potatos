@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S1.6
+## Next Task: S1.7
 
 ## Current Status
 - **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
@@ -17,7 +17,7 @@
 - [x] P0 BUG-001: Infinite free water exploit — fake stub loaders & unguarded `completeWellMinigame` (fixed in P0.2 `b619566`).
 - [x] P1 BUG-002: Hard-coded `"Cap: 0 / 15 Today"` label in `WellMinigameModal.tsx` (fixed in P0.2 `b619566`).
 - [x] P1 BUG-003: `zones/unlock` missing `zoneId` and invalid boat `crateIndex` return HTTP 200 `{ error: ... }` instead of HTTP 400 (fixed in P0.3 `b8e6738`).
-- [ ] P2 BUG-004: Hotbar hard-codes 3 seed types instead of showing all unlocked seeds (addressed in S1.6).
+- [x] P2 BUG-004: Hotbar hard-codes 3 seed types instead of showing all unlocked seeds (fixed in S1.6).
 - [x] P1 BUG-005: `FarmerStickerAvatar` and `crowShooterSvgs` `blob:` URLs revoked before decode under React StrictMode (fixed in P0.5 `0bd8c35`).
 - [ ] P2 BUG-006: Toast banner (`top-16 z-50`) temporarily overlaps TopBar / modal headers on `390x844` mobile when active (addressed in S1.7).
 - [x] P1 BUG-007: Starter layout only creates 1 dirt plot (`plot_1`) instead of 3 per `SPEC.md` and Valley Map label `"3 Plots"` (fixed in S1.1).
@@ -39,7 +39,7 @@
 - [x] S1.3 Floating rewards & animated HUD counter feedback
 - [x] S1.4 Stylized 4-stage low-poly crop meshes & server 6% Golden Harvest procs
 - [x] S1.5 World status bubbles, countdown tooltips & `"X Ready"` HUD chip
-- [ ] S1.6 1-tap smart farming, drag-swipe batching (`POST /plots/batch`) & dynamic hotbar (`BUG-004`)
+- [x] S1.6 1-tap smart farming, drag-swipe batching (`POST /plots/batch`) & dynamic hotbar (`BUG-004`)
 - [ ] S1.7 Level-up celebration (`LEVEL_UNLOCKS`) & actionable error toasts (`BUG-006`)
 - [ ] S1.8 Settings persistence (graphics, audio, camera preset)
 - [ ] S1.9 Sprint 1 Bug Bash & Playtest A (`sprint-1-complete`)

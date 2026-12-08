@@ -35,6 +35,10 @@ export type HotbarToolId =
   | 'wheat_seeds'
   | 'potato_seeds'
   | 'tomato_seeds'
+  | 'carrot_seeds'
+  | 'corn_seeds'
+  | 'pumpkin_seeds'
+  | 'golden_berry_seeds'
   | 'shed_inspect'
   | 'lantern';
 
@@ -348,6 +352,36 @@ export interface HarvestPlotResult {
     goldenHarvest: boolean;
     bonusBucks: number;
   };
+}
+
+export type PlotBatchActionKind = 'plant' | 'water' | 'harvest' | 'compost';
+
+export interface PlotBatchAction {
+  plotId: string;
+  action: PlotBatchActionKind;
+  cropId?: CropId;
+}
+
+export interface PlotBatchItemResult {
+  plotId: string;
+  action: PlotBatchActionKind;
+  ok: boolean;
+  errorCode?: string;
+  message?: string;
+  harvested?: {
+    cropId: CropId;
+    quantity: number;
+    xpGained: number;
+    goldenHarvest: boolean;
+    bonusBucks: number;
+  };
+}
+
+export interface PlotBatchResponse {
+  profile: ProfileSnapshot;
+  results: PlotBatchItemResult[];
+  succeededCount: number;
+  failedCount: number;
 }
 
 export interface DevPatchProfileRequest {

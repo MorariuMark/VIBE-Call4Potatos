@@ -7,6 +7,8 @@ import type {
   HarvestPlotResult,
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
+  PlotBatchAction,
+  PlotBatchResponse,
   ProfileSnapshot,
   ProfileSummary,
   StartMinigameResponse,
@@ -74,6 +76,11 @@ export const apiClient = {
   compostPlot: (id: string, plotId: string) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/plots/${plotId}/compost`, {
       method: 'POST',
+    }),
+  runPlotBatch: (id: string, actions: PlotBatchAction[]) =>
+    request<PlotBatchResponse>(`/api/profiles/${id}/plots/batch`, {
+      method: 'POST',
+      body: JSON.stringify({ actions }),
     }),
   sellCrop: (id: string, cropId: CropId, quantity: number, currency: 'bucks' | 'gold') =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/inventory/sell`, {

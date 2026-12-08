@@ -8,7 +8,11 @@ interface TopBarProps {
   devToolsEnabled: boolean;
   editMode: boolean;
   readyPlotCount: number;
+  dryPlotCount: number;
+  busy?: boolean;
   onFocusReadyPlots: () => void;
+  onBatchHarvest: () => void;
+  onBatchWater: () => void;
   onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn') => void;
   onOpenMarket: () => void;
   onOpenWell: () => void;
@@ -57,7 +61,11 @@ export function TopBar({
   devToolsEnabled,
   editMode,
   readyPlotCount,
+  dryPlotCount,
+  busy = false,
   onFocusReadyPlots,
+  onBatchHarvest,
+  onBatchWater,
   onOpenFarmModal,
   onOpenMarket,
   onOpenWell,
@@ -259,15 +267,41 @@ export function TopBar({
         )}
       </div>
 
-      {readyPlotCount > 0 && (
-        <button
-          type="button"
-          data-testid="hud-ready-chip"
-          onClick={onFocusReadyPlots}
-          className="wood-panel px-2.5 py-1 pixel-font text-[9.5px] text-[#225c16] font-bold border-2 border-[#7ae053] hover:brightness-105 cursor-pointer shadow"
-        >
-          🌾 {readyPlotCount} Ready
-        </button>
+      {(readyPlotCount > 0 || dryPlotCount > 0) && (
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {readyPlotCount > 0 && (
+            <>
+              <button
+                type="button"
+                data-testid="hud-ready-chip"
+                onClick={onFocusReadyPlots}
+                className="wood-panel px-2 py-1 pixel-font text-[9.5px] text-[#225c16] font-bold border-2 border-[#7ae053] hover:brightness-105 cursor-pointer shadow"
+              >
+                🌾 {readyPlotCount} Ready
+              </button>
+              <button
+                type="button"
+                data-testid="batch-harvest-btn"
+                disabled={busy}
+                onClick={onBatchHarvest}
+                className="zone-chip active pixel-font px-2 py-1 font-bold shadow disabled:opacity-50"
+              >
+                ⚡ Harvest All
+              </button>
+            </>
+          )}
+          {dryPlotCount > 0 && (
+            <button
+              type="button"
+              data-testid="batch-water-btn"
+              disabled={busy}
+              onClick={onBatchWater}
+              className="zone-chip pixel-font px-2 py-1 font-bold shadow bg-[#d4ecff] text-[#123d73] border-[#2864b8] disabled:opacity-50"
+            >
+              💧 Water All ({dryPlotCount})
+            </button>
+          )}
+        </div>
       )}
 
       {rainstorm && (

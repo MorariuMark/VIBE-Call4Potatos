@@ -1198,6 +1198,13 @@ export class FarmRepository {
    * Automatically waters any `planted_dry` plots touching a sprinkler with enough stored water.
    * Must be called inside an active BEGIN IMMEDIATE transaction.
    */
+  /**
+   * Exposed for sibling repositories operating inside an active BEGIN IMMEDIATE transaction.
+   */
+  distributeSprinklerWaterInTx(profileId: string, nowMs: number): void {
+    this.distributeSprinklerWaterInternal(profileId, nowMs);
+  }
+
   private distributeSprinklerWaterInternal(profileId: string, nowMs: number): void {
     const sprinklerRows = this.db
       .prepare(
