@@ -223,8 +223,12 @@ export interface ProfileSnapshot {
   level: number;
   nextLevelXp: number | null;
   water: number;
+  backedWaterBalance: number;
+  backedWaterSpent: number;
   farmBucks: number;
   harvestGold: number;
+  goldMintedTotal: number;
+  goldMintBudgetRemaining: number;
   pendingGold: number;
   wood: number;
   woodpileCapacity: number;

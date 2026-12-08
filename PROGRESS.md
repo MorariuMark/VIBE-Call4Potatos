@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S2.1
+## Next Task: S2.2
 
 ## Current Status
 - **Active Phase:** Sprint 2 — Goals, Onboarding & Passive Water
@@ -45,7 +45,7 @@
 - [x] S1.9 Sprint 1 Bug Bash & Playtest A (`sprint-1-complete`)
 
 ### Sprint 2 — Goals, Onboarding & Passive Water
-- [ ] S2.1 Backed-water solvency ledger (`backed_water_spent`, `gold_minted_total`)
+- [x] S2.1 Backed-water solvency ledger (`backed_water_spent`, `gold_minted_total`)
 - [ ] S2.2 Rain Barrel passive free water + upgrades
 - [ ] S2.3 Server Quest Engine (`QuestRepository`, `emitGameEvent`, idempotent claim)
 - [ ] S2.4 Guided 10-step tutorial chain (farmer speech bubble, highlight, skippable/resumable)

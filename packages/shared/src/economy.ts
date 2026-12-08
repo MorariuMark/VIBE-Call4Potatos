@@ -2,6 +2,48 @@ import type { CropConfig, CropId, PlotCropStage, SeedStack, ShedUpgradeTier } fr
 
 export const MAX_GOLD_PER_WATER = 2.18;
 
+export const GOLD_TO_BUCKS_FALLBACK_RATE = 12;
+
+export interface GoldMintCapInput {
+  requestedGold: number;
+  backedWaterSpent: number;
+  goldMintedTotal: number;
+}
+
+export interface GoldMintCapResult {
+  mintedGold: number;
+  cappedGold: number;
+  fallbackBucks: number;
+  remainingGoldBudget: number;
+}
+
+function roundGold4(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+/**
+ * Enforces the global solvency invariant: cumulative minted Harvest Gold never exceeds
+ * MAX_GOLD_PER_WATER (2.18) * backedWaterSpent. Any excess requested gold converts
+ * strictly to Farm Bucks at GOLD_TO_BUCKS_FALLBACK_RATE (0 HG minted).
+ */
+export function applyGoldMintCap(input: GoldMintCapInput): GoldMintCapResult {
+  const requested = Math.max(0, roundGold4(input.requestedGold));
+  const ceiling = Math.max(0, roundGold4(MAX_GOLD_PER_WATER * Math.max(0, input.backedWaterSpent)));
+  const alreadyMinted = Math.max(0, roundGold4(input.goldMintedTotal));
+  const budget = Math.max(0, roundGold4(ceiling - alreadyMinted));
+  const mintedGold = Math.min(requested, budget);
+  const cappedGold = Math.max(0, roundGold4(requested - mintedGold));
+  const fallbackBucks =
+    cappedGold >= 0.005 ? Math.max(1, Math.round(cappedGold * GOLD_TO_BUCKS_FALLBACK_RATE)) : 0;
+  const remainingGoldBudget = Math.max(0, roundGold4(budget - mintedGold));
+  return {
+    mintedGold,
+    cappedGold,
+    fallbackBucks,
+    remainingGoldBudget,
+  };
+}
+
 export const UNWATERED_GRACE_SECONDS = 7200; // 2 hours
 
 export const SPRINKLER_CONFIG = {

@@ -12,6 +12,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { creditBackedWaterInTx } from './solvency.js';
 
 function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
@@ -207,7 +208,7 @@ export class MinigameRepository {
       bucksGained =
         clampedScore !== undefined ? 5 + Math.min(7, Math.floor(clampedScore / 3)) : 5;
 
-      const nextWater = round4(Number(profile.water) + waterGained);
+      creditBackedWaterInTx(this.db, profileId, waterGained, nowMs);
       this.db
         .prepare(
           `UPDATE minigame_rounds
@@ -218,9 +219,9 @@ export class MinigameRepository {
 
       this.db
         .prepare(
-          'UPDATE profiles SET water = ?, farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?',
+          'UPDATE profiles SET farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?',
         )
-        .run(nextWater, bucksGained, nowMs, profileId);
+        .run(bucksGained, nowMs, profileId);
 
       this.db
         .prepare(

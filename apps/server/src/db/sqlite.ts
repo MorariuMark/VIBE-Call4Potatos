@@ -35,8 +35,11 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       xp INTEGER NOT NULL DEFAULT 0,
       level INTEGER NOT NULL DEFAULT 1,
       water REAL NOT NULL DEFAULT 6.0,
+      backed_water_balance REAL NOT NULL DEFAULT 6.0,
+      backed_water_spent REAL NOT NULL DEFAULT 0,
       farm_bucks INTEGER NOT NULL DEFAULT 20,
       harvest_gold REAL NOT NULL DEFAULT 0,
+      gold_minted_total REAL NOT NULL DEFAULT 0,
       pending_gold REAL NOT NULL DEFAULT 0,
       wood INTEGER NOT NULL DEFAULT 0,
       shed_tier INTEGER NOT NULL DEFAULT 1,
@@ -86,6 +89,7 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       profile_id TEXT NOT NULL,
       sprinkler_id TEXT NOT NULL,
       water_stored REAL NOT NULL DEFAULT 0,
+      backed_water_stored REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (profile_id, sprinkler_id),
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
@@ -183,6 +187,24 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('auto_plant_crop_id')) {
     db.exec('ALTER TABLE profiles ADD COLUMN auto_plant_crop_id TEXT;');
+  }
+  if (!profileCols.has('backed_water_balance')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN backed_water_balance REAL NOT NULL DEFAULT 6.0;');
+  }
+  if (!profileCols.has('backed_water_spent')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN backed_water_spent REAL NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('gold_minted_total')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN gold_minted_total REAL NOT NULL DEFAULT 0;');
+  }
+
+  const sprinklerCols = new Set(
+    (db.prepare('PRAGMA table_info(sprinklers)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (!sprinklerCols.has('backed_water_stored')) {
+    db.exec('ALTER TABLE sprinklers ADD COLUMN backed_water_stored REAL NOT NULL DEFAULT 0;');
   }
 }
 

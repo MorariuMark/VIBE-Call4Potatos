@@ -8,6 +8,7 @@ import {
   MAX_SEED_STACK_SIZE,
   SHED_UPGRADE_TIERS,
   WOODPILE_CAPACITY,
+  applyGoldMintCap,
   buildSeedStacks,
   calculateCropToSeedConversion,
   calculateGoldenHarvestBonus,
@@ -180,5 +181,26 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
         (item) => item.category === 'building' && item.label.toLowerCase().includes('barn'),
       ),
     ).toBe(true);
+  });
+
+  it('caps minted Harvest Gold at 2.18 * backedWaterSpent and converts overflow to Farm Bucks', () => {
+    const partial = applyGoldMintCap({
+      requestedGold: 10,
+      backedWaterSpent: 3, // max budget = 6.54
+      goldMintedTotal: 2, // remaining = 4.54
+    });
+    expect(partial.mintedGold).toBeCloseTo(4.54, 4);
+    expect(partial.cappedGold).toBeCloseTo(5.46, 4);
+    expect(partial.fallbackBucks).toBe(66);
+    expect(partial.remainingGoldBudget).toBe(0);
+
+    const zeroBacked = applyGoldMintCap({
+      requestedGold: 2.5,
+      backedWaterSpent: 0,
+      goldMintedTotal: 0,
+    });
+    expect(zeroBacked.mintedGold).toBe(0);
+    expect(zeroBacked.cappedGold).toBeCloseTo(2.5, 4);
+    expect(zeroBacked.fallbackBucks).toBe(30);
   });
 });

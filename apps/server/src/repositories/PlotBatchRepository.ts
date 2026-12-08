@@ -16,6 +16,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { spendWaterInTx } from './solvency.js';
 
 function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
@@ -113,10 +114,10 @@ export class PlotBatchRepository {
         this.db
           .prepare(
             `UPDATE profiles
-             SET water = ?, farm_bucks = ?, xp = ?, level = ?, updated_at_ms = ?
+             SET farm_bucks = ?, xp = ?, level = ?, updated_at_ms = ?
              WHERE id = ?`,
           )
-          .run(currentWater, currentBucks, currentXp, currentLevel, nowMs, profileId);
+          .run(currentBucks, currentXp, currentLevel, nowMs, profileId);
       }
       if (plantedAny) {
         this.farmRepo.distributeSprinklerWaterInTx(profileId, nowMs);
@@ -204,10 +205,7 @@ export class PlotBatchRepository {
         throw new DomainError(409, 'CANNOT_WATER', `Plot cannot be watered in stage: ${evalState.stage}`);
       }
       const crop = CROP_CONFIGS[cropId];
-      if (state.water + 1e-9 < crop.waterCost) {
-        throw new DomainError(400, 'INSUFFICIENT_WATER', `Need ${crop.waterCost} Water`);
-      }
-      const nextWater = round4(state.water - crop.waterCost);
+      const { nextWater, backedUsed } = spendWaterInTx(this.db, profileId, crop.waterCost, nowMs);
       this.db
         .prepare(
           'UPDATE plot_crops SET watered_at_ms = ?, water_spent = ? WHERE profile_id = ? AND plot_id = ?',
@@ -216,6 +214,7 @@ export class PlotBatchRepository {
       this.insertLedger(profileId, 'water_plot', -crop.waterCost, 0, 0, 0, {
         plotId: item.plotId,
         cropId,
+        backedUsed,
         batch: true,
       }, nowMs);
       return {

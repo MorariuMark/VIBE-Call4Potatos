@@ -19,6 +19,7 @@ import {
   STARTER_PLACEMENTS,
   STARTER_RESOURCES,
   WOODPILE_CAPACITY,
+  applyGoldMintCap,
   calculateBoatContractRewards,
   calculateCropToSeedConversion,
   calculateGoldenHarvestBonus,
@@ -62,6 +63,11 @@ import {
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
+import {
+  mintGoldWithCapInTx,
+  spendWaterInTx,
+  transferWaterToSprinklerInTx,
+} from './solvency.js';
 
 export class DomainError extends Error {
   constructor(
@@ -269,6 +275,14 @@ export class FarmRepository {
 
     const { truckOrders, boatContract } = this.loadAndEnsureOrdersAndBoat(profileId, level, nowMs);
     const minigameStatus = this.loadMinigameStatus(profileId, nowMs);
+    const backedWaterBalance = round4(Number(p.backed_water_balance ?? 0));
+    const backedWaterSpent = round4(Number(p.backed_water_spent ?? 0));
+    const goldMintedTotal = round4(Number(p.gold_minted_total ?? 0));
+    const goldMintBudgetRemaining = applyGoldMintCap({
+      requestedGold: 0,
+      backedWaterSpent,
+      goldMintedTotal,
+    }).remainingGoldBudget;
 
     return {
       id: String(p.id),
@@ -277,8 +291,12 @@ export class FarmRepository {
       level,
       nextLevelXp: nextLevelXpForLevel(level),
       water: round4(Number(p.water)),
+      backedWaterBalance,
+      backedWaterSpent,
       farmBucks: Number(p.farm_bucks),
       harvestGold: round4(Number(p.harvest_gold)),
+      goldMintedTotal,
+      goldMintBudgetRemaining,
       pendingGold: round4(Number(p.pending_gold)),
       wood,
       woodpileCapacity: WOODPILE_CAPACITY,
@@ -407,15 +425,7 @@ export class FarmRepository {
       }
 
       const crop = CROP_CONFIGS[cropId];
-      const currentWater = Number(p.water);
-      if (currentWater + 1e-9 < crop.waterCost) {
-        throw new DomainError(400, 'INSUFFICIENT_WATER', `Need ${crop.waterCost} Water`);
-      }
-
-      const nextWater = round4(currentWater - crop.waterCost);
-      this.db
-        .prepare('UPDATE profiles SET water = ?, updated_at_ms = ? WHERE id = ?')
-        .run(nextWater, nowMs, profileId);
+      const { backedUsed } = spendWaterInTx(this.db, profileId, crop.waterCost, nowMs);
       this.db
         .prepare(
           'UPDATE plot_crops SET watered_at_ms = ?, water_spent = ? WHERE profile_id = ? AND plot_id = ?',
@@ -428,7 +438,7 @@ export class FarmRepository {
         0,
         0,
         0,
-        { plotId, cropId },
+        { plotId, cropId, backedUsed },
         nowMs,
       );
     });
@@ -814,19 +824,16 @@ export class FarmRepository {
           nowMs,
         );
       } else {
-        const gainedGold = round4(quantity * crop.sellGoldPerUnit);
-        const nextGold = round4(Number(p.harvest_gold) + gainedGold);
-        this.db
-          .prepare('UPDATE profiles SET harvest_gold = ?, updated_at_ms = ? WHERE id = ?')
-          .run(nextGold, nowMs, profileId);
+        const requestedGold = round4(quantity * crop.sellGoldPerUnit);
+        const minted = mintGoldWithCapInTx(this.db, profileId, requestedGold, nowMs);
         this.insertLedger(
           profileId,
           'sell_crop_gold',
           0,
+          minted.fallbackBucks,
+          minted.mintedGold,
           0,
-          gainedGold,
-          0,
-          { cropId, quantity },
+          { cropId, quantity, requestedGold, cappedGold: minted.cappedGold },
           nowMs,
         );
       }
@@ -1208,7 +1215,7 @@ export class FarmRepository {
   private distributeSprinklerWaterInternal(profileId: string, nowMs: number): void {
     const sprinklerRows = this.db
       .prepare(
-        `SELECT s.sprinkler_id, s.water_stored, p.grid_x, p.grid_z, p.footprint_w, p.footprint_d, p.rotation
+        `SELECT s.sprinkler_id, s.water_stored, s.backed_water_stored, p.grid_x, p.grid_z, p.footprint_w, p.footprint_d, p.rotation
          FROM sprinklers s
          JOIN placements p ON p.profile_id = s.profile_id AND p.id = s.sprinkler_id
          WHERE s.profile_id = ? AND s.water_stored > 0
@@ -1221,6 +1228,7 @@ export class FarmRepository {
     const sprinklers = sprinklerRows.map((r) => ({
       id: String(r.sprinkler_id),
       waterStored: round4(Number(r.water_stored)),
+      backedWaterStored: round4(Number(r.backed_water_stored ?? 0)),
       gridX: Number(r.grid_x),
       gridZ: Number(r.grid_z),
     }));
@@ -1240,7 +1248,10 @@ export class FarmRepository {
       'UPDATE plot_crops SET watered_at_ms = ?, water_spent = ? WHERE profile_id = ? AND plot_id = ?',
     );
     const updateSprinklerStmt = this.db.prepare(
-      'UPDATE sprinklers SET water_stored = ? WHERE profile_id = ? AND sprinkler_id = ?',
+      'UPDATE sprinklers SET water_stored = ?, backed_water_stored = ? WHERE profile_id = ? AND sprinkler_id = ?',
+    );
+    const addBackedSpentStmt = this.db.prepare(
+      'UPDATE profiles SET backed_water_spent = backed_water_spent + ? WHERE id = ?',
     );
 
     for (const row of plotRows) {
@@ -1272,8 +1283,13 @@ export class FarmRepository {
       );
       if (!supplier) continue;
 
+      const backedUsed = round4(Math.min(crop.waterCost, supplier.backedWaterStored));
       supplier.waterStored = Math.max(0, round4(supplier.waterStored - crop.waterCost));
-      updateSprinklerStmt.run(supplier.waterStored, profileId, supplier.id);
+      supplier.backedWaterStored = Math.max(0, round4(supplier.backedWaterStored - backedUsed));
+      updateSprinklerStmt.run(supplier.waterStored, supplier.backedWaterStored, profileId, supplier.id);
+      if (backedUsed > 0) {
+        addBackedSpentStmt.run(backedUsed, profileId);
+      }
       updatePlotStmt.run(nowMs, crop.waterCost, profileId, plotId);
       this.insertLedger(
         profileId,
@@ -1282,7 +1298,7 @@ export class FarmRepository {
         0,
         0,
         0,
-        { sprinklerId: supplier.id, plotId, cropId, waterCost: crop.waterCost },
+        { sprinklerId: supplier.id, plotId, cropId, waterCost: crop.waterCost, backedUsed },
         nowMs,
       );
     }
@@ -1468,12 +1484,13 @@ export class FarmRepository {
         );
       }
 
-      const nextWater = round4(currentWater - cleanInitialWater);
+      const { backedMoved } =
+        cleanInitialWater > 0
+          ? transferWaterToSprinklerInTx(this.db, profileId, cleanInitialWater, nowMs)
+          : { backedMoved: 0 };
       this.db
-        .prepare(
-          'UPDATE profiles SET farm_bucks = farm_bucks - ?, water = ?, updated_at_ms = ? WHERE id = ?',
-        )
-        .run(costBucks, nextWater, nowMs, profileId);
+        .prepare('UPDATE profiles SET farm_bucks = farm_bucks - ?, updated_at_ms = ? WHERE id = ?')
+        .run(costBucks, nowMs, profileId);
 
       this.db
         .prepare(
@@ -1496,10 +1513,10 @@ export class FarmRepository {
 
       this.db
         .prepare(
-          `INSERT INTO sprinklers (profile_id, sprinkler_id, water_stored)
-           VALUES (?, ?, ?)`,
+          `INSERT INTO sprinklers (profile_id, sprinkler_id, water_stored, backed_water_stored)
+           VALUES (?, ?, ?, ?)`,
         )
-        .run(profileId, placed.id, cleanInitialWater);
+        .run(profileId, placed.id, cleanInitialWater, backedMoved);
 
       this.insertLedger(
         profileId,
@@ -1539,27 +1556,22 @@ export class FarmRepository {
       const p = this.requireProfileRow(profileId);
       const spRow = this.db
         .prepare(
-          'SELECT sprinkler_id, water_stored FROM sprinklers WHERE profile_id = ? AND sprinkler_id = ?',
+          'SELECT sprinkler_id, water_stored, backed_water_stored FROM sprinklers WHERE profile_id = ? AND sprinkler_id = ?',
         )
         .get(profileId, sprinklerId);
       if (!spRow) {
         throw new DomainError(404, 'SPRINKLER_NOT_FOUND', `Sprinkler ${sprinklerId} not found`);
       }
 
-      const currentWater = Number(p.water);
-      if (currentWater + 1e-9 < fillAmount) {
-        throw new DomainError(400, 'INSUFFICIENT_WATER', `Need ${fillAmount} Water`);
-      }
-
-      const nextProfileWater = round4(currentWater - fillAmount);
+      const { backedMoved } = transferWaterToSprinklerInTx(this.db, profileId, fillAmount, nowMs);
       const nextStored = round4(Number(spRow.water_stored) + fillAmount);
+      const nextBackedStored = round4(Number(spRow.backed_water_stored ?? 0) + backedMoved);
 
       this.db
-        .prepare('UPDATE profiles SET water = ?, updated_at_ms = ? WHERE id = ?')
-        .run(nextProfileWater, nowMs, profileId);
-      this.db
-        .prepare('UPDATE sprinklers SET water_stored = ? WHERE profile_id = ? AND sprinkler_id = ?')
-        .run(nextStored, profileId, sprinklerId);
+        .prepare(
+          'UPDATE sprinklers SET water_stored = ?, backed_water_stored = ? WHERE profile_id = ? AND sprinkler_id = ?',
+        )
+        .run(nextStored, nextBackedStored, profileId, sprinklerId);
       this.insertLedger(
         profileId,
         'fill_sprinkler',
@@ -1772,10 +1784,16 @@ export class FarmRepository {
       }
 
       if (patch.crops) {
+        let addedEmbeddedWater = 0;
         for (const [cropId, rawQty] of Object.entries(patch.crops)) {
           if (rawQty === undefined || !CROP_CONFIGS[cropId as CropId]) continue;
           const qty = Math.max(0, Math.floor(rawQty));
           const key = `crop:${cropId}`;
+          const prevQty = this.getInventoryQty(profileId, key);
+          if (qty > prevQty) {
+            const vals = getItemBaseValues(key);
+            addedEmbeddedWater += (qty - prevQty) * vals.embeddedWaterPerUnit;
+          }
           if (qty === 0) {
             this.db
               .prepare('DELETE FROM inventory_items WHERE profile_id = ? AND item_key = ?')
@@ -1788,6 +1806,13 @@ export class FarmRepository {
               )
               .run(profileId, key, qty);
           }
+        }
+        if (addedEmbeddedWater > 0) {
+          this.db
+            .prepare(
+              'UPDATE profiles SET backed_water_spent = backed_water_spent + ? WHERE id = ?',
+            )
+            .run(round4(addedEmbeddedWater), profileId);
         }
       }
 
@@ -1906,20 +1931,26 @@ export class FarmRepository {
       completed = true;
       truckDeparted = true;
       rewardBucks = Number(row.reward_bucks);
-      rewardGold = round4(Number(row.reward_gold));
+      const requestedGold = round4(Number(row.reward_gold));
       rewardXp = Number(row.reward_xp);
+
+      const minted =
+        requestedGold > 0
+          ? mintGoldWithCapInTx(this.db, profileId, requestedGold, nowMs)
+          : { mintedGold: 0, cappedGold: 0, fallbackBucks: 0 };
+      rewardGold = minted.mintedGold;
+      rewardBucks += minted.fallbackBucks;
 
       const newXp = Number(p.xp) + rewardXp;
       const newLevel = levelForXp(newXp);
-      const nextGold = round4(Number(p.harvest_gold) + rewardGold);
 
       this.db
         .prepare(
           `UPDATE profiles
-           SET farm_bucks = farm_bucks + ?, harvest_gold = ?, xp = ?, level = ?, updated_at_ms = ?
+           SET farm_bucks = farm_bucks + ?, xp = ?, level = ?, updated_at_ms = ?
            WHERE id = ?`,
         )
-        .run(rewardBucks, nextGold, newXp, newLevel, nowMs, profileId);
+        .run(Number(row.reward_bucks), newXp, newLevel, nowMs, profileId);
 
       this.insertLedger(
         profileId,
@@ -1933,6 +1964,8 @@ export class FarmRepository {
           slotIndex: Number(row.slot_index),
           isPremium: Boolean(row.is_premium),
           embeddedWater: Number(row.embedded_water),
+          requestedGold,
+          cappedGold: minted.cappedGold,
           xpGained: rewardXp,
         },
         nowMs,
@@ -2071,16 +2104,24 @@ export class FarmRepository {
       }
 
       if (bucksGained > 0 || goldGained > 0 || xpGained > 0) {
+        const requestedGold = goldGained;
+        const minted =
+          requestedGold > 0
+            ? mintGoldWithCapInTx(this.db, profileId, requestedGold, nowMs)
+            : { mintedGold: 0, cappedGold: 0, fallbackBucks: 0 };
+        goldGained = minted.mintedGold;
+        const baseBucksGain = bucksGained;
+        bucksGained += minted.fallbackBucks;
+
         const newXp = Number(p.xp) + xpGained;
         const newLevel = levelForXp(newXp);
-        const nextGold = round4(Number(p.harvest_gold) + goldGained);
         this.db
           .prepare(
             `UPDATE profiles
-             SET farm_bucks = farm_bucks + ?, harvest_gold = ?, xp = ?, level = ?, updated_at_ms = ?
+             SET farm_bucks = farm_bucks + ?, xp = ?, level = ?, updated_at_ms = ?
              WHERE id = ?`,
           )
-          .run(bucksGained, nextGold, newXp, newLevel, nowMs, profileId);
+          .run(baseBucksGain, newXp, newLevel, nowMs, profileId);
 
         this.insertLedger(
           profileId,
@@ -2094,6 +2135,8 @@ export class FarmRepository {
             crateIndex,
             boatDeparted,
             embeddedWater: Number(boatRow.embedded_water),
+            requestedGold,
+            cappedGold: minted.cappedGold,
             xpGained,
           },
           nowMs,
@@ -2373,14 +2416,16 @@ export class FarmRepository {
     this.db
       .prepare(
         `INSERT INTO profiles (
-          id, name, xp, level, water, farm_bucks, harvest_gold, pending_gold,
+          id, name, xp, level, water, backed_water_balance, backed_water_spent,
+          farm_bucks, harvest_gold, gold_minted_total, pending_gold,
           wood, shed_tier, barn_repaired, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, 0, ?, ?, ?, ?, 0, ?, 1, 0, ?, ?)`,
+        ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0, 0, ?, 1, 0, ?, ?)`,
       )
       .run(
         profileId,
         name,
         STARTER_RESOURCES.level,
+        STARTER_RESOURCES.water,
         STARTER_RESOURCES.water,
         STARTER_RESOURCES.farmBucks,
         STARTER_RESOURCES.harvestGold,
