@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S1.8
+## Next Task: S1.9
 
 ## Current Status
 - **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
@@ -41,7 +41,7 @@
 - [x] S1.5 World status bubbles, countdown tooltips & `"X Ready"` HUD chip
 - [x] S1.6 1-tap smart farming, drag-swipe batching (`POST /plots/batch`) & dynamic hotbar (`BUG-004`)
 - [x] S1.7 Level-up celebration (`LEVEL_UNLOCKS`) & actionable error toasts (`BUG-006`)
-- [ ] S1.8 Settings persistence (graphics, audio, camera preset)
+- [x] S1.8 Settings persistence (graphics, audio, camera preset)
 - [ ] S1.9 Sprint 1 Bug Bash & Playtest A (`sprint-1-complete`)
 
 ### Sprint 2 — Goals, Onboarding & Passive Water

@@ -56,13 +56,13 @@ import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
 import { WorldStatusOverlay } from './components/WorldStatusOverlay.js';
 import type { PerfStats } from './scene/PerformanceGuard.js';
-import { getInitialVisualSettings } from './scene/PostFxPipeline.js';
 import {
   ValleySceneManager,
   type EmptyPlotHoverInfo,
   type LockedZoneClickInfo,
 } from './scene/ValleySceneManager.js';
 import { formatDomainError, type ToastActionKind } from './utils/errorMessages.js';
+import { loadUiSettings, saveUiSettings } from './utils/uiSettings.js';
 
 interface ToastState {
   message: string;
@@ -114,14 +114,19 @@ export function App() {
   const [selectedLockedZone, setSelectedLockedZone] = useState<LockedZoneClickInfo | null>(null);
 
   const [activeTool, setActiveTool] = useState<HotbarToolId>('wheat_seeds');
-  const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
+  const [initialUi] = useState(() =>
+    loadUiSettings(typeof window !== 'undefined' ? window.innerWidth : 1280),
+  );
+  const [activePreset, setActivePreset] = useState<CameraPresetId>(initialUi.preset);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
   const [rainstorm, setRainstorm] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
-  const [filters, setFilters] = useState<VisualFilterSettings>(() =>
-    getInitialVisualSettings(typeof window !== 'undefined' ? window.innerWidth : 1280),
-  );
+  const [filters, setFilters] = useState<VisualFilterSettings>(initialUi.filters);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const activePresetRef = useRef(activePreset);
+  activePresetRef.current = activePreset;
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
   const audioRef = useRef<FarmAudioEngine | null>(null);
   const [floatingRewards, setFloatingRewards] = useState<FloatingRewardItem[]>([]);
@@ -780,15 +785,27 @@ export function App() {
     [applySnapshot, runAction, showToast],
   );
 
+  const handlePresetChanged = useCallback((preset: CameraPresetId) => {
+    setActivePreset(preset);
+    activePresetRef.current = preset;
+    saveUiSettings(
+      { filters: filtersRef.current, preset },
+      typeof window !== 'undefined' ? window.innerWidth : 1280,
+    );
+  }, []);
+
   // Three.js scene mount & disposal
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
 
-    const initial = getInitialVisualSettings(window.innerWidth);
-    setFilters(initial);
+    const loaded = loadUiSettings(window.innerWidth);
+    setFilters(loaded.filters);
+    filtersRef.current = loaded.filters;
+    setActivePreset(loaded.preset);
+    activePresetRef.current = loaded.preset;
 
-    const manager = new ValleySceneManager(host, initial, {
+    const manager = new ValleySceneManager(host, loaded.filters, {
       onReady: () => {
         window.setTimeout(() => {
           setSceneReady(true);
@@ -813,9 +830,12 @@ export function App() {
       onEditMovePlacement: handleEditMovePlacement,
       onHoverEmptyPlot: setHoverEmptyPlot,
       onLockedZoneClick: setSelectedLockedZone,
-      onPresetChanged: setActivePreset,
+      onPresetChanged: handlePresetChanged,
       onPerfStats: setPerfStats,
     });
+    if (loaded.preset !== 'overview') {
+      manager.goToPreset(loaded.preset);
+    }
     managerRef.current = manager;
 
     return () => {
@@ -835,6 +855,7 @@ export function App() {
     handleOpenOrderBoard,
     handleOpenShed,
     handleOpenWoodpile,
+    handlePresetChanged,
     handleSprinklerClick,
     handleStarterPlotClick,
     handleWellClick,
@@ -1267,7 +1288,12 @@ export function App() {
   const handleToggleFilter = (key: keyof VisualFilterSettings) => {
     setFilters((prev) => {
       const next = { ...prev, [key]: !prev[key] };
+      filtersRef.current = next;
       managerRef.current?.setFilterSettings(next);
+      saveUiSettings(
+        { filters: next, preset: activePresetRef.current },
+        typeof window !== 'undefined' ? window.innerWidth : 1280,
+      );
       return next;
     });
   };
@@ -1296,7 +1322,12 @@ export function App() {
 
   const handleSelectPreset = (preset: CameraPresetId) => {
     setActivePreset(preset);
+    activePresetRef.current = preset;
     managerRef.current?.goToPreset(preset);
+    saveUiSettings(
+      { filters: filtersRef.current, preset },
+      typeof window !== 'undefined' ? window.innerWidth : 1280,
+    );
   };
 
   const handleToastAction = useCallback(
