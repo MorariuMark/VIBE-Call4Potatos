@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   MINIGAME_CONFIGS,
@@ -11,6 +10,7 @@ import {
   type StartMinigameResponse,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
+import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 
 function round4(val: number): number {
@@ -31,9 +31,10 @@ export class MinigameRepository {
   constructor(
     private readonly db: DatabaseSync,
     private readonly farmRepo: FarmRepository,
+    private readonly runtime: ServerRuntime = defaultServerRuntime,
   ) {}
 
-  getStatus(profileId: string, nowMs = Date.now()): MinigameStatus {
+  getStatus(profileId: string, nowMs = this.runtime.now()): MinigameStatus {
     const { startMs, endMs } = getUtcDayBoundsMs(nowMs);
     const countRow = this.db
       .prepare(
@@ -67,13 +68,13 @@ export class MinigameRepository {
     };
   }
 
-  startRound(profileId: string, gameId: string, nowMs = Date.now()): StartMinigameResponse {
+  startRound(profileId: string, gameId: string, nowMs = this.runtime.now()): StartMinigameResponse {
     if (typeof gameId !== 'string' || !isPlayableMinigameId(gameId)) {
       throw new DomainError(400, 'INVALID_MINIGAME', 'Unknown or unplayable mini-game');
     }
 
     const cfg = MINIGAME_CONFIGS[gameId];
-    const roundId = crypto.randomUUID();
+    const roundId = this.runtime.randomUUID();
 
     runImmediateTransaction(this.db, () => {
       const profile = this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
@@ -118,7 +119,7 @@ export class MinigameRepository {
     profileId: string,
     roundId: string,
     score?: number,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): CompleteMinigameResponse {
     if (typeof roundId !== 'string' || roundId.trim().length === 0) {
       throw new DomainError(400, 'INVALID_ROUND_ID', 'roundId is required');
@@ -228,7 +229,7 @@ export class MinigameRepository {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
-          crypto.randomUUID(),
+          this.runtime.randomUUID(),
           profileId,
           'well_minigame',
           waterGained,

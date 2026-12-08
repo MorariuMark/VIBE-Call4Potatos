@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   BARN_REPAIR_CONFIG,
@@ -60,6 +59,7 @@ import {
   type ZoneId,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
+import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 
 export class DomainError extends Error {
   constructor(
@@ -77,9 +77,12 @@ function round4(val: number): number {
 }
 
 export class FarmRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(
+    private readonly db: DatabaseSync,
+    private readonly runtime: ServerRuntime = defaultServerRuntime,
+  ) {}
 
-  listProfiles(nowMs = Date.now()): ProfileSummary[] {
+  listProfiles(nowMs = this.runtime.now()): ProfileSummary[] {
     let rows = this.db
       .prepare(
         `SELECT id, name, level, water, farm_bucks, harvest_gold, wood, barn_repaired, updated_at_ms
@@ -110,9 +113,9 @@ export class FarmRepository {
     }));
   }
 
-  createProfile(name: string, nowMs = Date.now()): ProfileSnapshot {
+  createProfile(name: string, nowMs = this.runtime.now()): ProfileSnapshot {
     const cleanName = name.trim().slice(0, 32) || 'Starter Farm';
-    const profileId = crypto.randomUUID();
+    const profileId = this.runtime.randomUUID();
 
     runImmediateTransaction(this.db, () => {
       this.seedProfileRows(profileId, cleanName, nowMs);
@@ -121,7 +124,7 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  resetProfile(profileId: string, nowMs = Date.now()): ProfileSnapshot {
+  resetProfile(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const row = this.requireProfileRow(profileId);
       const existingName = String(row.name);
@@ -151,7 +154,7 @@ export class FarmRepository {
     });
   }
 
-  getProfileSnapshot(profileId: string, nowMs = Date.now()): ProfileSnapshot {
+  getProfileSnapshot(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     const p = this.requireProfileRow(profileId);
 
     const zones = this.db
@@ -299,7 +302,7 @@ export class FarmRepository {
     };
   }
 
-  buySeeds(profileId: string, cropId: CropId, quantity: number, nowMs = Date.now()): ProfileSnapshot {
+  buySeeds(profileId: string, cropId: CropId, quantity: number, nowMs = this.runtime.now()): ProfileSnapshot {
     const crop = CROP_CONFIGS[cropId];
     if (!crop) throw new DomainError(400, 'INVALID_CROP', 'Unknown crop');
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
@@ -333,7 +336,7 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  plantCrop(profileId: string, plotId: string, cropId: CropId, nowMs = Date.now()): ProfileSnapshot {
+  plantCrop(profileId: string, plotId: string, cropId: CropId, nowMs = this.runtime.now()): ProfileSnapshot {
     const crop = CROP_CONFIGS[cropId];
     if (!crop) throw new DomainError(400, 'INVALID_CROP', 'Unknown crop');
 
@@ -382,7 +385,7 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  waterPlot(profileId: string, plotId: string, nowMs = Date.now()): ProfileSnapshot {
+  waterPlot(profileId: string, plotId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
       const plotRow = this.requirePlotRow(profileId, plotId);
@@ -434,7 +437,7 @@ export class FarmRepository {
   harvestPlot(
     profileId: string,
     plotId: string,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): { snapshot: ProfileSnapshot; cropId: CropId; quantity: number; xpGained: number } {
     let harvestedCrop: CropId = 'wheat';
     let yieldQty = 0;
@@ -458,7 +461,7 @@ export class FarmRepository {
       }
 
       const crop = CROP_CONFIGS[cropId];
-      yieldQty = crypto.randomInt(crop.minYield, crop.maxYield + 1);
+      yieldQty = this.runtime.randomInt(crop.minYield, crop.maxYield + 1);
       const inventory = this.loadInventory(profileId);
       const shedUsed = calculateShedUsed(Number(p.wood), inventory);
       const shedCap = calculateShedCapacity(Number(p.shed_tier), Boolean(p.barn_repaired));
@@ -511,7 +514,7 @@ export class FarmRepository {
   updateAutoFarmSettings(
     profileId: string,
     settings: UpdateAutoFarmRequest,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
@@ -557,7 +560,7 @@ export class FarmRepository {
    * Atomically harvests all mature plots when auto-harvest is enabled and optionally
    * replants the same or selected seed (left unwatered / planted_dry).
    */
-  runAutoFarm(profileId: string, nowMs = Date.now()): AutoFarmRunResult {
+  runAutoFarm(profileId: string, nowMs = this.runtime.now()): AutoFarmRunResult {
     let harvestedCount = 0;
     let plantedCount = 0;
     let shedFull = false;
@@ -603,7 +606,7 @@ export class FarmRepository {
         if (state.stage !== 'mature' || !cropId) continue;
 
         const crop = CROP_CONFIGS[cropId];
-        const yieldQty = crypto.randomInt(crop.minYield, crop.maxYield + 1);
+        const yieldQty = this.runtime.randomInt(crop.minYield, crop.maxYield + 1);
         const slotsNeeded = yieldQty * crop.shedSlotsPerUnit;
 
         if (currentShedUsed + slotsNeeded > shedCap) {
@@ -705,7 +708,7 @@ export class FarmRepository {
     };
   }
 
-  compostPlot(profileId: string, plotId: string, nowMs = Date.now()): ProfileSnapshot {
+  compostPlot(profileId: string, plotId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       this.requireProfileRow(profileId);
       const plotRow = this.requirePlotRow(profileId, plotId);
@@ -760,7 +763,7 @@ export class FarmRepository {
     cropId: CropId,
     quantity: number,
     currency: 'bucks' | 'gold',
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     const crop = CROP_CONFIGS[cropId];
     if (!crop) throw new DomainError(400, 'INVALID_CROP', 'Unknown crop');
@@ -818,7 +821,7 @@ export class FarmRepository {
     profileId: string,
     cropId: CropId,
     batches: number,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): { snapshot: ProfileSnapshot; cropsConsumed: number; seedsProduced: number } {
     const crop = CROP_CONFIGS[cropId];
     if (!crop) throw new DomainError(400, 'INVALID_CROP', 'Unknown crop');
@@ -864,7 +867,7 @@ export class FarmRepository {
   chopTree(
     profileId: string,
     treeId: string,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): { snapshot: ProfileSnapshot; woodGained: number } {
     let woodGained = 0;
 
@@ -882,7 +885,7 @@ export class FarmRepository {
         throw new DomainError(409, 'TREE_RESPAWNING', `Tree regrowing (~${minsLeft}m left)`);
       }
 
-      woodGained = crypto.randomInt(
+      woodGained = this.runtime.randomInt(
         FOREST_WOOD_CONFIG.minWood,
         FOREST_WOOD_CONFIG.maxWood + 1,
       );
@@ -924,7 +927,7 @@ export class FarmRepository {
     return { snapshot: this.getProfileSnapshot(profileId, nowMs), woodGained };
   }
 
-  upgradeShed(profileId: string, nowMs = Date.now()): ProfileSnapshot {
+  upgradeShed(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
       const curTier = Number(p.shed_tier);
@@ -961,7 +964,7 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  repairBarn(profileId: string, nowMs = Date.now()): ProfileSnapshot {
+  repairBarn(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
       if (Boolean(p.barn_repaired)) {
@@ -1018,7 +1021,7 @@ export class FarmRepository {
     profileId: string,
     requestedGridX?: number,
     requestedGridZ?: number,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): { snapshot: ProfileSnapshot; newPlotId: string; costBucks: number } {
     let newPlotId = '';
     let costBucks = 0;
@@ -1263,7 +1266,7 @@ export class FarmRepository {
   unlockZone(
     profileId: string,
     zoneId: ZoneId,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     const zone = FARM_ZONES[zoneId];
     if (!zone) {
@@ -1326,7 +1329,7 @@ export class FarmRepository {
     requestedGridX?: number,
     requestedGridZ?: number,
     initialWater = 0,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): { snapshot: ProfileSnapshot; newSprinklerId: string; costBucks: number } {
     if (!Number.isFinite(initialWater) || initialWater < 0) {
       throw new DomainError(400, 'INVALID_WATER', 'Initial water must be non-negative');
@@ -1500,7 +1503,7 @@ export class FarmRepository {
     profileId: string,
     sprinklerId: string,
     amount: number,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new DomainError(400, 'INVALID_WATER', 'Fill amount must be greater than 0');
@@ -1552,7 +1555,7 @@ export class FarmRepository {
   saveLayout(
     profileId: string,
     updates: LayoutPlacementUpdate[],
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     if (!Array.isArray(updates) || updates.length === 0) {
       throw new DomainError(400, 'INVALID_LAYOUT', 'Placement updates must be a non-empty array');
@@ -1677,7 +1680,7 @@ export class FarmRepository {
   devPatchProfile(
     profileId: string,
     patch: DevPatchProfileRequest,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
@@ -1798,7 +1801,7 @@ export class FarmRepository {
     profileId: string,
     orderId: string,
     itemKey?: string,
-    nowMs = Date.now(),
+    nowMs = this.runtime.now(),
   ): DeliverTruckOrderResult {
     let completed = false;
     let truckDeparted = false;
@@ -1928,7 +1931,7 @@ export class FarmRepository {
     };
   }
 
-  rerollTruckOrder(profileId: string, orderId: string, nowMs = Date.now()): ProfileSnapshot {
+  rerollTruckOrder(profileId: string, orderId: string, nowMs = this.runtime.now()): ProfileSnapshot {
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
       const level = Number(p.level);
@@ -1957,7 +1960,7 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  loadBoatCrate(profileId: string, crateIndex: number, nowMs = Date.now()): LoadBoatCrateResult {
+  loadBoatCrate(profileId: string, crateIndex: number, nowMs = this.runtime.now()): LoadBoatCrateResult {
     let deliveredUnits = 0;
     let crateFilled = false;
     let boatDeparted = false;
@@ -2220,10 +2223,10 @@ export class FarmRepository {
     const pool = unlockedCrops.length > 0 ? unlockedCrops : (['wheat'] as CropId[]);
 
     const maxDistinct = Math.min(pool.length, level >= 3 ? 3 : 2);
-    const itemCount = maxDistinct <= 1 ? 1 : crypto.randomInt(1, maxDistinct + 1);
+    const itemCount = maxDistinct <= 1 ? 1 : this.runtime.randomInt(1, maxDistinct + 1);
     const shuffled = [...pool];
     for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = crypto.randomInt(0, i + 1);
+      const j = this.runtime.randomInt(0, i + 1);
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 
@@ -2233,7 +2236,7 @@ export class FarmRepository {
       const vals = getItemBaseValues(itemKey);
       const minQty = itemCount === 1 ? 3 : 2;
       const maxQty = itemCount === 1 ? 6 : 5;
-      const requiredQty = crypto.randomInt(minQty, maxQty + 1);
+      const requiredQty = this.runtime.randomInt(minQty, maxQty + 1);
       return {
         itemKey,
         cropId,
@@ -2245,7 +2248,7 @@ export class FarmRepository {
     });
 
     const rewards = calculateOrderRewards(items, isPremium);
-    const buyerName = ORDER_BUYER_NAMES[crypto.randomInt(0, ORDER_BUYER_NAMES.length)];
+    const buyerName = ORDER_BUYER_NAMES[this.runtime.randomInt(0, ORDER_BUYER_NAMES.length)];
 
     this.db
       .prepare(
@@ -2255,7 +2258,7 @@ export class FarmRepository {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
       )
       .run(
-        crypto.randomUUID(),
+        this.runtime.randomUUID(),
         profileId,
         slotIndex,
         buyerName,
@@ -2284,14 +2287,14 @@ export class FarmRepository {
     const rawCrates: Array<{ itemKey: string; requiredQty: number }> = [];
 
     for (let i = 0; i < crateCount; i++) {
-      if (i === crateCount - 1 && crateCount >= 4 && crypto.randomInt(0, 2) === 0) {
+      if (i === crateCount - 1 && crateCount >= 4 && this.runtime.randomInt(0, 2) === 0) {
         rawCrates.push({
           itemKey: 'wood',
-          requiredQty: crypto.randomInt(10, 19),
+          requiredQty: this.runtime.randomInt(10, 19),
         });
       } else {
         const cropId = pool[i % pool.length];
-        const qty = crypto.randomInt(6, 13);
+        const qty = this.runtime.randomInt(6, 13);
         rawCrates.push({
           itemKey: `crop:${cropId}`,
           requiredQty: qty,
@@ -2329,7 +2332,7 @@ export class FarmRepository {
       )
       .run(
         profileId,
-        crypto.randomUUID(),
+        this.runtime.randomUUID(),
         weekNumber,
         title,
         JSON.stringify(crates),
@@ -2507,7 +2510,7 @@ export class FarmRepository {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        crypto.randomUUID(),
+        this.runtime.randomUUID(),
         profileId,
         eventType,
         waterDelta,

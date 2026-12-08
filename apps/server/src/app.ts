@@ -5,6 +5,7 @@ import {
   type UpdateAutoFarmRequest,
 } from '@valleyyield/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
@@ -23,12 +24,14 @@ export interface ServerOptions {
   dbPath: string;
   devToolsEnabled: boolean;
   logger?: boolean;
+  runtime?: ServerRuntime;
 }
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
+  const runtime = options.runtime ?? defaultServerRuntime;
   const db = openSqliteDatabase(options.dbPath);
-  const repo = new FarmRepository(db);
-  const minigameRepo = new MinigameRepository(db, repo);
+  const repo = new FarmRepository(db, runtime);
+  const minigameRepo = new MinigameRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
