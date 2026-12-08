@@ -153,9 +153,10 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   {
     id: 'bucket_splash',
     title: 'Bucket Splash',
-    tag: '10s Aim',
-    reward: '+0.55–0.75 W',
+    tag: 'Coming Soon',
+    reward: 'Coming Soon',
     gradient: 'from-[#22709e] to-[#4bc4e8]',
+    comingSoon: true,
     icon: (
       <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
         <rect x="8" y="4" width="8" height="3" fill="#593a24" />

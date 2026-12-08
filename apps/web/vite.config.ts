@@ -5,6 +5,9 @@ import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const vitePort = Number(process.env.VITE_PORT ?? 5173);
+const apiTarget = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3001';
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -13,11 +16,12 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    host: '127.0.0.1',
+    port: vitePort,
     strictPort: true,
     open: process.env.VALLEYYIELD_OPEN === 'true',
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
+      '/api': apiTarget,
     },
   },
 });

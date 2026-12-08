@@ -7,6 +7,7 @@ interface TopBarProps {
   devToolsEnabled: boolean;
   editMode: boolean;
   onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn') => void;
+  onOpenWell: () => void;
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenAutoFarm: () => void;
@@ -52,6 +53,7 @@ export function TopBar({
   devToolsEnabled,
   editMode,
   onOpenFarmModal,
+  onOpenWell,
   onOpenOrderBoard,
   onOpenBoatDock,
   onOpenAutoFarm,
@@ -159,6 +161,14 @@ export function TopBar({
           className="zone-chip pixel-font px-2 py-1 font-bold shadow"
         >
           🏪 Farm
+        </button>
+        <button
+          type="button"
+          data-testid="open-well-btn"
+          onClick={onOpenWell}
+          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+        >
+          💧 Well
         </button>
         <button
           type="button"

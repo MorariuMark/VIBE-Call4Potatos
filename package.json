@@ -13,9 +13,11 @@
     "dev": "npm run build:shared && concurrently -n server,web -c cyan,green \"npm run dev -w @valleyyield/server\" \"npm run dev -w @valleyyield/web\"",
     "build": "npm run build:shared && npm run build -w @valleyyield/server && npm run build -w @valleyyield/web",
     "typecheck": "npm run build:shared && npm run typecheck -w @valleyyield/shared && npm run typecheck -w @valleyyield/server && npm run typecheck -w @valleyyield/web",
-    "test": "npm run test -w @valleyyield/shared && npm run test -w @valleyyield/server && npm run test -w @valleyyield/web"
+    "test": "npm run test -w @valleyyield/shared && npm run test -w @valleyyield/server && npm run test -w @valleyyield/web",
+    "e2e": "node scripts/run-e2e.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "concurrently": "^9.1.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"

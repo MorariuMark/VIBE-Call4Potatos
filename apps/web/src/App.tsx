@@ -1106,6 +1106,7 @@ export function App() {
                   setBoatDockOpen(false);
                   setFarmModalTab(tab);
                 }}
+                onOpenWell={handleWellClick}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenAutoFarm={() => {

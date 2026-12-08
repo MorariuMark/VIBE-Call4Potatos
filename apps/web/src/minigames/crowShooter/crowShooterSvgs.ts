@@ -203,7 +203,6 @@ export function bakeSvgFramesToTextures<K extends string>(
   size: number,
 ): BakedTextureAtlas<K> {
   const textures = {} as Record<K, THREE.CanvasTexture>;
-  const blobUrls: string[] = [];
   let disposed = false;
 
   for (const [key, svgStr] of entries) {
@@ -219,28 +218,20 @@ export function bakeSvgFramesToTextures<K extends string>(
     tex.generateMipmaps = false;
     textures[key] = tex;
 
-    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    blobUrls.push(url);
-
     const img = new Image();
     img.onload = () => {
-      URL.revokeObjectURL(url);
       if (disposed || !ctx) return;
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(img, 0, 0, size, size);
       tex.needsUpdate = true;
     };
-    img.src = url;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
   }
 
   return {
     textures,
     dispose: () => {
       disposed = true;
-      for (const url of blobUrls) {
-        URL.revokeObjectURL(url);
-      }
       for (const key of Object.keys(textures) as K[]) {
         textures[key].dispose();
       }

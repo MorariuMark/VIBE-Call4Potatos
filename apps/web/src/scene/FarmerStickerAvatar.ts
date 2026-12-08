@@ -162,7 +162,6 @@ export class FarmerStickerAvatar {
   private readonly shadowMat: THREE.MeshBasicMaterial;
 
   private readonly frames: (HTMLImageElement | undefined)[] = [];
-  private readonly blobUrls: string[] = [];
   private readonly path: THREE.CatmullRomCurve3;
   private readonly camRight = new THREE.Vector3();
   private readonly moveDir = new THREE.Vector3();
@@ -249,12 +248,8 @@ export class FarmerStickerAvatar {
 
     specs.forEach((spec, idx) => {
       const svgStr = buildFarmerSvgMarkup(spec.stride, spec.bob, spec.blink, spec.pose ?? 'walk');
-      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      this.blobUrls.push(url);
       const img = new Image();
       img.onload = () => {
-        URL.revokeObjectURL(url);
         if (this.disposed) return;
         this.frames[idx] = img;
         if (idx === 0 && this.ctx) {
@@ -263,7 +258,7 @@ export class FarmerStickerAvatar {
           this.texture.needsUpdate = true;
         }
       };
-      img.src = url;
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
     });
   }
 
@@ -494,9 +489,6 @@ export class FarmerStickerAvatar {
 
   dispose(): void {
     this.disposed = true;
-    for (const url of this.blobUrls) {
-      URL.revokeObjectURL(url);
-    }
     this.planeGeo.dispose();
     this.billboardMat.dispose();
     this.texture.dispose();
