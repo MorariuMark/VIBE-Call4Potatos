@@ -1,4 +1,4 @@
-import type { ProfileSnapshot, TimeOfDay } from '@valleyyield/shared';
+import { xpFloorForLevel, type ProfileSnapshot, type TimeOfDay } from '@valleyyield/shared';
 import { useEffect, useRef, useState } from 'react';
 
 interface TopBarProps {
@@ -77,6 +77,14 @@ export function TopBar({
   onToggleEditMode,
 }: TopBarProps) {
   const dial = DIAL_STYLES[timeOfDay];
+  const levelFloor = xpFloorForLevel(profile.level);
+  const xpIntoLevel = Math.max(0, profile.xp - levelFloor);
+  const xpSpan =
+    profile.nextLevelXp !== null ? Math.max(1, profile.nextLevelXp - levelFloor) : 1;
+  const xpProgressPct =
+    profile.nextLevelXp !== null
+      ? Math.max(0, Math.min(100, Math.round((xpIntoLevel / xpSpan) * 100)))
+      : 100;
   const prevRef = useRef({
     water: profile.water,
     wood: profile.wood,
@@ -126,13 +134,29 @@ export function TopBar({
         </div>
 
         <div className="flex flex-col gap-1 min-w-[128px] sm:min-w-[154px]">
-          <div className="wood-inner px-2 py-0.5 flex items-center justify-between gap-2">
-            <span className="pixel-font text-[9px] sm:text-[10px] text-[#4a2610] font-bold">
-              LV {profile.level}
-            </span>
-            <span className="pixel-font text-[8.5px] sm:text-[9.5px] text-[#6b3a1b] truncate max-w-[92px]">
-              {profile.name} • {dial.label}
-            </span>
+          <div className="wood-inner px-2 py-0.5 flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="pixel-font text-[9px] sm:text-[10px] text-[#4a2610] font-bold">
+                LV {profile.level}
+              </span>
+              <span className="pixel-font text-[8.5px] sm:text-[9.5px] text-[#6b3a1b] truncate max-w-[92px]">
+                {profile.name} • {dial.label}
+              </span>
+            </div>
+            <div
+              data-testid="hud-xp-bar"
+              title={
+                profile.nextLevelXp !== null
+                  ? `XP: ${profile.xp} / ${profile.nextLevelXp}`
+                  : `Max Level (${profile.xp} XP)`
+              }
+              className="w-full h-1.5 rounded-full bg-[#d8b888] border border-[#8c5a2b]/60 overflow-hidden"
+            >
+              <div
+                className="h-full bg-[#44b83b] transition-all duration-300"
+                style={{ width: `${xpProgressPct}%` }}
+              />
+            </div>
           </div>
 
           <div className="wood-inner px-2 py-0.5 flex items-center justify-between gap-2">

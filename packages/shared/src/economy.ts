@@ -209,6 +209,36 @@ export function xpFloorForLevel(level: number): number {
   return LEVEL_XP_THRESHOLDS[idx];
 }
 
+export type LevelUnlockCategory = 'crop' | 'building' | 'zone' | 'feature';
+
+export interface LevelUnlockItem {
+  icon: string;
+  label: string;
+  category: LevelUnlockCategory;
+}
+
+export const LEVEL_UNLOCKS: Record<number, LevelUnlockItem[]> = {
+  1: [
+    { icon: '🌾', label: 'Wheat & Potato Seeds', category: 'crop' },
+    { icon: '🪣', label: 'Well Mini-Games & Sprinkler Builds', category: 'feature' },
+  ],
+  2: [
+    { icon: '🍅', label: 'Tomato Seeds (30m Harvest)', category: 'crop' },
+    { icon: '🚚', label: 'Truck Orders & Shed Upgrades', category: 'feature' },
+  ],
+  3: [
+    { icon: '🥕', label: 'Carrot Seeds (1h Harvest)', category: 'crop' },
+    { icon: '🏚️', label: 'Broken Barn Repair (+15 Shed Cap)', category: 'building' },
+  ],
+  4: [{ icon: '🌿', label: 'South Meadow Zone Expansion', category: 'zone' }],
+  5: [{ icon: '🌽', label: 'Corn Seeds (2h Harvest)', category: 'crop' }],
+  6: [{ icon: '🐄', label: 'Pasture Clearing Zone Expansion', category: 'zone' }],
+  7: [{ icon: '🎃', label: 'Pumpkin Seeds (4h Prize Crop)', category: 'crop' }],
+  8: [{ icon: '🍎', label: 'West Orchard Zone Expansion', category: 'zone' }],
+  9: [{ icon: '⭐', label: 'Master Farmer Orders & Valley Prestige', category: 'feature' }],
+  10: [{ icon: '✨', label: 'Golden Berry Seeds (Legendary Tier)', category: 'crop' }],
+};
+
 export interface EvaluatedPlotState {
   stage: PlotCropStage;
   matureAtMs: number | null;

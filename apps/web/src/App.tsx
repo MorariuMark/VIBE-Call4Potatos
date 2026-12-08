@@ -45,6 +45,7 @@ import {
 import { FpsCounter } from './components/FpsCounter.js';
 import { GraphicsDrawer } from './components/GraphicsDrawer.js';
 import { Hotbar, toolIdToCropId } from './components/Hotbar.js';
+import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
@@ -61,6 +62,12 @@ import {
   type EmptyPlotHoverInfo,
   type LockedZoneClickInfo,
 } from './scene/ValleySceneManager.js';
+import { formatDomainError, type ToastActionKind } from './utils/errorMessages.js';
+
+interface ToastState {
+  message: string;
+  action?: { label: string; kind: ToastActionKind };
+}
 
 const PROFILE_STORAGE_KEY = 'valleyyield_profile_id';
 const PENDING_PLOT_ID = '__pending_plot__';
@@ -72,7 +79,8 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   const [sceneReady, setSceneReady] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [levelUpLevel, setLevelUpLevel] = useState<number | null>(null);
   const [devToolsEnabled, setDevToolsEnabled] = useState(false);
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [profile, setProfile] = useState<ProfileSnapshot | null>(null);
@@ -162,15 +170,18 @@ export function App() {
     autoFarmShedBlockedRef.current = false;
   }, [profile?.shedUsed, profile?.shedCapacity, profile?.autoHarvest]);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 2200);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; kind: ToastActionKind }) => {
+      setToast({ message, action });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+      }, action ? 3600 : 2200);
+    },
+    [],
+  );
 
   const pushFloatingReward = useCallback(
     (text: string, tone: FloatingRewardTone, xPct = 50, yPct = 44) => {
@@ -219,6 +230,7 @@ export function App() {
       const prev = profileRef.current;
       if (prev && prev.id === snap.id && snap.level > prev.level) {
         audioRef.current?.playLevelUp();
+        setLevelUpLevel(snap.level);
       }
       serverClockOffsetRef.current = snap.serverTimeMs - Date.now();
       setProfile(snap);
@@ -248,7 +260,8 @@ export function App() {
       } catch (err) {
         audioRef.current?.playError();
         if (err instanceof ApiError) {
-          showToast(err.message);
+          const friendly = formatDomainError(err.code, err.message);
+          showToast(friendly.message, friendly.action);
         } else {
           showToast('Server request failed');
         }
@@ -676,21 +689,32 @@ export function App() {
   ]);
 
   const handleOpenBarn = useCallback(() => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setDevModalOpen(false);
     setMarketModalOpen(false);
     setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
     setBoatDockOpen(false);
     setFarmModalTab('barn');
     managerRef.current?.performFarmerAction('brokenBarn', 'open', true);
   }, []);
-  const handleOpenShed = useCallback(() => {
+  const handleOpenFarmTab = useCallback((tab: 'shop' | 'shed' | 'barn') => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setDevModalOpen(false);
     setMarketModalOpen(false);
     setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
     setBoatDockOpen(false);
-    setFarmModalTab('shed');
-    managerRef.current?.performFarmerAction('shed', 'open', true);
+    setFarmModalTab(tab);
   }, []);
+  const handleOpenShed = useCallback(() => {
+    handleOpenFarmTab('shed');
+    managerRef.current?.performFarmerAction('shed', 'open', true);
+  }, [handleOpenFarmTab]);
   const handleOpenMarket = useCallback(() => {
     setSelectedPlotId(null);
     setWellModalOpen(false);
@@ -1013,7 +1037,11 @@ export function App() {
         showToast(`Harvested ${okItems.length} plots (+${totalQty} crops, +${totalXp} XP)!${partialNote}`);
       } else if (failedItems.length > 0) {
         audioRef.current?.playError();
-        showToast(failedItems[0].message ?? 'Could not harvest plots');
+        const friendly = formatDomainError(
+          failedItems[0].errorCode,
+          failedItems[0].message ?? 'Could not harvest plots',
+        );
+        showToast(friendly.message, friendly.action);
       }
     });
   }, [applySnapshot, pushFloatingReward, runAction, showToast]);
@@ -1048,7 +1076,11 @@ export function App() {
         showToast(`Watered ${okItems.length} plots!${partialNote}`);
       } else if (failedItems.length > 0) {
         audioRef.current?.playError();
-        showToast(failedItems[0].message ?? 'Could not water plots');
+        const friendly = formatDomainError(
+          failedItems[0].errorCode,
+          failedItems[0].message ?? 'Could not water plots',
+        );
+        showToast(friendly.message, friendly.action);
       }
     });
   }, [applySnapshot, runAction, showToast]);
@@ -1267,6 +1299,30 @@ export function App() {
     managerRef.current?.goToPreset(preset);
   };
 
+  const handleToastAction = useCallback(
+    (kind: ToastActionKind) => {
+      setToast(null);
+      switch (kind) {
+        case 'openWell':
+          handleWellClick();
+          break;
+        case 'openMarket':
+          handleOpenMarket();
+          break;
+        case 'openShed':
+          handleOpenShed();
+          break;
+        case 'openBuild':
+          handleOpenFarmTab('shop');
+          break;
+        case 'openWoodpile':
+          handleOpenWoodpile();
+          break;
+      }
+    },
+    [handleOpenFarmTab, handleOpenMarket, handleOpenShed, handleOpenWoodpile, handleWellClick],
+  );
+
   const handleSelectTool = (tool: HotbarToolId, label: string) => {
     setActiveTool(tool);
     showToast(`Equipped: ${label}`);
@@ -1322,9 +1378,19 @@ export function App() {
           {toast && (
             <div
               data-testid="game-toast"
-              className={`pixel-font pointer-events-none absolute ${editMode ? 'top-24' : 'top-16'} left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-lg bg-[#291910]/95 border-2 border-[#e0a24a] text-[#ffebc2] text-[10px] sm:text-xs shadow-xl text-center max-w-[90%]`}
+              className="pixel-font pointer-events-auto absolute bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-lg bg-[#291910]/95 border-2 border-[#e0a24a] text-[#ffebc2] text-[10px] sm:text-xs shadow-xl flex items-center justify-center gap-2 max-w-[92%] text-center"
             >
-              {toast}
+              <span>{toast.message}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  data-testid="game-toast-action"
+                  onClick={() => handleToastAction(toast.action!.kind)}
+                  className="pixel-btn px-2 py-0.5 text-[9px] sm:text-[10px] font-bold shrink-0"
+                >
+                  {toast.action.label}
+                </button>
+              )}
             </div>
           )}
 
@@ -1442,14 +1508,7 @@ export function App() {
                 onFocusReadyPlots={() => handleSelectPreset('plots')}
                 onBatchHarvest={handleBatchHarvest}
                 onBatchWater={handleBatchWater}
-                onOpenFarmModal={(tab) => {
-                  setMarketModalOpen(false);
-                  setWoodpileModalOpen(false);
-                  setAutoFarmModalOpen(false);
-                  setOrderBoardOpen(false);
-                  setBoatDockOpen(false);
-                  setFarmModalTab(tab);
-                }}
+                onOpenFarmModal={handleOpenFarmTab}
                 onOpenMarket={handleOpenMarket}
                 onOpenWell={handleWellClick}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
@@ -1610,7 +1669,12 @@ export function App() {
                   const res = await apiClient.startWellMinigame(profile.id, gameId);
                   return res.roundId;
                 } catch (err) {
-                  showToast(err instanceof Error ? err.message : 'Cannot start mini-game');
+                  if (err instanceof ApiError) {
+                    const friendly = formatDomainError(err.code, err.message);
+                    showToast(friendly.message, friendly.action);
+                  } else {
+                    showToast(err instanceof Error ? err.message : 'Cannot start mini-game');
+                  }
                   return null;
                 }
               }}
@@ -1871,6 +1935,9 @@ export function App() {
                 });
               }}
             />
+          )}
+          {profile && levelUpLevel !== null && (
+            <LevelUpModal level={levelUpLevel} onClose={() => setLevelUpLevel(null)} />
           )}
           {choppingTasks.length > 0 && (
             <div className="pointer-events-auto absolute bottom-24 left-1/2 z-30 flex -translate-x-1/2 flex-col gap-1.5">

@@ -3,6 +3,7 @@ import {
   BARN_REPAIR_CONFIG,
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
+  LEVEL_UNLOCKS,
   MAX_GOLD_PER_WATER,
   MAX_SEED_STACK_SIZE,
   SHED_UPGRADE_TIERS,
@@ -151,5 +152,33 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
       expect(bonus.bonusBucks).toBeGreaterThanOrEqual(4);
       expect(bonus.bonusXp).toBeGreaterThanOrEqual(5);
     }
+  });
+
+  it('lists every crop unlock level and non-starter zone in LEVEL_UNLOCKS', () => {
+    for (let lvl = 1; lvl <= 10; lvl++) {
+      expect(LEVEL_UNLOCKS[lvl]?.length).toBeGreaterThan(0);
+    }
+    for (const crop of Object.values(CROP_CONFIGS)) {
+      const items = LEVEL_UNLOCKS[crop.unlockLevel] ?? [];
+      expect(
+        items.some((item) => item.category === 'crop' && item.label.toLowerCase().includes(crop.name.toLowerCase())),
+      ).toBe(true);
+    }
+    const zoneChecks: Array<{ level: number; label: string }> = [
+      { level: 4, label: 'South Meadow' },
+      { level: 6, label: 'Pasture Clearing' },
+      { level: 8, label: 'West Orchard' },
+    ];
+    for (const zone of zoneChecks) {
+      const items = LEVEL_UNLOCKS[zone.level] ?? [];
+      expect(
+        items.some((item) => item.category === 'zone' && item.label.includes(zone.label)),
+      ).toBe(true);
+    }
+    expect(
+      LEVEL_UNLOCKS[BARN_REPAIR_CONFIG.unlockLevel].some(
+        (item) => item.category === 'building' && item.label.toLowerCase().includes('barn'),
+      ),
+    ).toBe(true);
   });
 });
