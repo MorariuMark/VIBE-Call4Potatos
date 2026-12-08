@@ -20,7 +20,7 @@ export function LevelUpModal({ level, onClose }: LevelUpModalProps) {
   return (
     <div
       data-testid="level-up-modal"
-      className="pointer-events-auto absolute inset-0 z-40 bg-black/55 flex items-center justify-center p-3"
+      className="pointer-events-auto absolute inset-0 z-50 bg-black/55 flex items-center justify-center p-3"
     >
       <div className="wood-panel w-full max-w-[400px] flex flex-col p-4 gap-3 text-[#3d210f] border-2 border-[#ffd447] shadow-2xl">
         <div className="flex items-center justify-between gap-2">

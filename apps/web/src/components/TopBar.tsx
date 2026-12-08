@@ -17,6 +17,7 @@ interface TopBarProps {
   onOpenMarket: () => void;
   onOpenWell: () => void;
   onOpenRainBarrel: () => void;
+  onOpenHomestead: () => void;
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenAutoFarm: () => void;
@@ -71,6 +72,7 @@ export function TopBar({
   onOpenMarket,
   onOpenWell,
   onOpenRainBarrel,
+  onOpenHomestead,
   onOpenOrderBoard,
   onOpenBoatDock,
   onOpenAutoFarm,
@@ -79,6 +81,10 @@ export function TopBar({
   onToggleEditMode,
 }: TopBarProps) {
   const dial = DIAL_STYLES[timeOfDay];
+  const hubReady =
+    profile.quests.dailyStreak.canClaimToday ||
+    profile.quests.daily.some((q) => q.completed && !q.claimed) ||
+    profile.quests.achievements.some((a) => a.completed && !a.claimed);
   const levelFloor = xpFloorForLevel(profile.level);
   const xpIntoLevel = Math.max(0, profile.xp - levelFloor);
   const xpSpan =
@@ -264,6 +270,17 @@ export function TopBar({
           }`}
         >
           🛢️ {profile.rainBarrel.storedWater.toFixed(1)}W
+        </button>
+        <button
+          type="button"
+          data-testid="open-homestead-btn"
+          onClick={onOpenHomestead}
+          title="Homestead Hub (Daily Streak, Almanac, Achievements)"
+          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+            hubReady ? 'border-[#2f7d22]' : ''
+          }`}
+        >
+          🏠 Hub{hubReady ? '!' : ''}
         </button>
         <button
           type="button"

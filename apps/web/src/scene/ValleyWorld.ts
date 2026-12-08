@@ -350,6 +350,7 @@ export function buildValleyWorld(
   houseBody.position.set(0, 1.45, 0);
   houseBody.castShadow = true;
   houseBody.receiveShadow = true;
+  houseBody.userData = { clickType: 'farmhouse' };
   outlines.addOutline(houseBody, 1.018);
   houseGroup.add(houseBody);
 
@@ -443,8 +444,10 @@ export function buildValleyWorld(
 
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.75, 0.16), toonMat({ color: 0x9e251e }));
   door.position.set(0, 1.1, 2.12);
+  door.userData = { clickType: 'farmhouse' };
   outlines.addOutline(door, 1.04);
   houseGroup.add(door);
+  clickTargets.push(houseBody, door);
   const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.36, 1.45), porchWoodMat);
   porchDeck.position.set(0, 0.18, 2.8);
   porchDeck.castShadow = true;

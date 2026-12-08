@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S2.6
+## Next Task: S3.1
 
 ## Current Status
-- **Active Phase:** Sprint 2 — Goals, Onboarding & Passive Water
+- **Active Phase:** Sprint 3 — Hay Day Production Core, Animals & Tools
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-1-complete`
+- **Last Verified Commit:** `sprint-2-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -50,7 +50,7 @@
 - [x] S2.3 Server Quest Engine (`QuestRepository`, `emitGameEvent`, idempotent claim)
 - [x] S2.4 Guided 10-step tutorial chain (farmer speech bubble, highlight, skippable/resumable)
 - [x] S2.5 Quest HUD tracker, UTC daily tasks & 7-day login streak
-- [ ] S2.6 Achievements (~30), Farm Almanac (Farmhouse landmark) & Bug Bash 2 (`sprint-2-complete`)
+- [x] S2.6 Achievements (~30), Farm Almanac (Farmhouse landmark) & Bug Bash 2 (`sprint-2-complete`)
 
 ### Sprint 3 — Hay Day Production Core, Animals & Tools
 - [ ] S3.1 Generalized Item Registry (`ITEM_DEFS`) & Shed/Market generalization

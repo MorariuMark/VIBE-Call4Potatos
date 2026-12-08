@@ -46,6 +46,7 @@ import {
 } from './components/FloatingRewardsLayer.js';
 import { FpsCounter } from './components/FpsCounter.js';
 import { GraphicsDrawer } from './components/GraphicsDrawer.js';
+import { HomesteadHubModal } from './components/HomesteadHubModal.js';
 import { Hotbar, toolIdToCropId } from './components/Hotbar.js';
 import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
@@ -96,6 +97,7 @@ export function App() {
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
   const [wellModalOpen, setWellModalOpen] = useState(false);
   const [rainBarrelModalOpen, setRainBarrelModalOpen] = useState(false);
+  const [homesteadHubOpen, setHomesteadHubOpen] = useState(false);
   const [marketModalOpen, setMarketModalOpen] = useState(false);
   const [woodpileModalOpen, setWoodpileModalOpen] = useState(false);
   const [autoFarmModalOpen, setAutoFarmModalOpen] = useState(false);
@@ -562,6 +564,7 @@ export function App() {
     setSelectedSprinklerId(null);
     setWellModalOpen(false);
     setRainBarrelModalOpen(false);
+    setHomesteadHubOpen(false);
     setFarmModalTab(null);
     setDevModalOpen(false);
     setMarketModalOpen(false);
@@ -580,6 +583,12 @@ export function App() {
     closeAllModals();
     setRainBarrelModalOpen(true);
     managerRef.current?.performFarmerAction('rain_barrel', 'water', true);
+  }, [closeAllModals]);
+
+  const handleOpenHomestead = useCallback(() => {
+    closeAllModals();
+    setHomesteadHubOpen(true);
+    managerRef.current?.performFarmerAction('farmhouse', 'open', true);
   }, [closeAllModals]);
 
   const handleEditSelectPlacement = useCallback(
@@ -693,6 +702,7 @@ export function App() {
       !selectedPlotId &&
       !wellModalOpen &&
       !rainBarrelModalOpen &&
+      !homesteadHubOpen &&
       !marketModalOpen &&
       !woodpileModalOpen &&
       !orderBoardOpen &&
@@ -711,6 +721,7 @@ export function App() {
     selectedPlotId,
     wellModalOpen,
     rainBarrelModalOpen,
+    homesteadHubOpen,
     woodpileModalOpen,
   ]);
 
@@ -814,6 +825,7 @@ export function App() {
       onStarterPlotClick: handleStarterPlotClick,
       onWellClick: handleWellClick,
       onRainBarrelClick: handleOpenRainBarrel,
+      onFarmhouseClick: handleOpenHomestead,
       onForestTreeClick: handleForestTreeClick,
       onBarnClick: handleOpenBarn,
       onShedClick: handleOpenShed,
@@ -848,6 +860,7 @@ export function App() {
     handleForestTreeClick,
     handleOpenBarn,
     handleOpenBoatDock,
+    handleOpenHomestead,
     handleOpenMarket,
     handleOpenOrderBoard,
     handleOpenRainBarrel,
@@ -1453,6 +1466,7 @@ export function App() {
                 !selectedPlotId &&
                 !wellModalOpen &&
                 !rainBarrelModalOpen &&
+                !homesteadHubOpen &&
                 !marketModalOpen &&
                 !woodpileModalOpen &&
                 !autoFarmModalOpen &&
@@ -1620,6 +1634,7 @@ export function App() {
                 onOpenMarket={handleOpenMarket}
                 onOpenWell={handleWellClick}
                 onOpenRainBarrel={handleOpenRainBarrel}
+                onOpenHomestead={handleOpenHomestead}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenAutoFarm={() => {
@@ -1657,6 +1672,7 @@ export function App() {
                 !selectedPlotId &&
                 !wellModalOpen &&
                 !rainBarrelModalOpen &&
+                !homesteadHubOpen &&
                 !marketModalOpen &&
                 !woodpileModalOpen &&
                 !autoFarmModalOpen &&
@@ -1678,7 +1694,7 @@ export function App() {
                       busy={busy}
                       onFocusTarget={handleFocusQuestTarget}
                       onClaimQuest={handleClaimQuest}
-                      onOpenHub={() => handleSelectPreset('homestead')}
+                      onOpenHub={handleOpenHomestead}
                     />
                   </>
                 )}
@@ -1831,6 +1847,24 @@ export function App() {
                   return null;
                 }
               }}
+            />
+          )}
+
+          {profile && homesteadHubOpen && (
+            <HomesteadHubModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setHomesteadHubOpen(false)}
+              onClaimDailyStreak={() => {
+                void runAction(async () => {
+                  const res = await apiClient.claimDailyStreak(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(`Day ${res.day}: ${res.reward.label}`, 'bucks', 50, 38);
+                  showToast(`Daily Login Day ${res.day} claimed (${res.reward.label})!`);
+                });
+              }}
+              onClaimQuest={handleClaimQuest}
             />
           )}
 
