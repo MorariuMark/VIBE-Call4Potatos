@@ -1,0 +1,209 @@
+import type { ProfileSnapshot, TimeOfDay } from '@valleyyield/shared';
+
+interface TopBarProps {
+  profile: ProfileSnapshot;
+  timeOfDay: TimeOfDay;
+  rainstorm: boolean;
+  devToolsEnabled: boolean;
+  editMode: boolean;
+  onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn') => void;
+  onOpenOrderBoard: () => void;
+  onOpenBoatDock: () => void;
+  onOpenAutoFarm: () => void;
+  onOpenWoodpile: () => void;
+  onOpenDevModal: () => void;
+  onToggleEditMode: () => void;
+}
+
+const DIAL_STYLES: Record<
+  TimeOfDay,
+  { bg: string; orbColor: string; top: string; left: string; handRot: string; label: string }
+> = {
+  day: {
+    bg: 'linear-gradient(180deg, #5cc2ff 0%, #aee0ff 100%)',
+    orbColor: '#ffe24a',
+    top: '6px',
+    left: '20px',
+    handRot: '32deg',
+    label: 'Spring',
+  },
+  sunset: {
+    bg: 'linear-gradient(180deg, #e86c43 0%, #ffc06e 100%)',
+    orbColor: '#ff9d3b',
+    top: '16px',
+    left: '22px',
+    handRot: '95deg',
+    label: 'Dusk',
+  },
+  night: {
+    bg: 'linear-gradient(180deg, #16204a 0%, #2a3a78 100%)',
+    orbColor: '#eef5ff',
+    top: '8px',
+    left: '7px',
+    handRot: '-45deg',
+    label: 'Night',
+  },
+};
+
+export function TopBar({
+  profile,
+  timeOfDay,
+  rainstorm,
+  devToolsEnabled,
+  editMode,
+  onOpenFarmModal,
+  onOpenOrderBoard,
+  onOpenBoatDock,
+  onOpenAutoFarm,
+  onOpenWoodpile,
+  onOpenDevModal,
+  onToggleEditMode,
+}: TopBarProps) {
+  const dial = DIAL_STYLES[timeOfDay];
+
+  return (
+    <div
+      data-testid="hud-topbar"
+      className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-1.5"
+    >
+      <div className="wood-panel p-1.5 flex items-center gap-2">
+        <div
+          className="w-9 h-9 sm:w-11 sm:h-11 rounded-full border-[3px] border-[#4a260f] relative overflow-hidden shrink-0 shadow-inner"
+          style={{ background: dial.bg }}
+        >
+          <div
+            className="w-3 h-3 rounded-full border border-[#b57310] absolute transition-all duration-500"
+            style={{ background: dial.orbColor, top: dial.top, left: dial.left }}
+          />
+          <div
+            className="w-1 h-4 sm:h-5 bg-[#4a260f] absolute bottom-1/2 left-1/2 -translate-x-1/2 origin-bottom transition-transform duration-500"
+            style={{ transform: `translateX(-50%) rotate(${dial.handRot})` }}
+          />
+          <div className="w-2 h-2 rounded-full bg-[#4a260f] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+        </div>
+
+        <div className="flex flex-col gap-1 min-w-[128px] sm:min-w-[154px]">
+          <div className="wood-inner px-2 py-0.5 flex items-center justify-between gap-2">
+            <span className="pixel-font text-[9px] sm:text-[10px] text-[#4a2610] font-bold">
+              LV {profile.level}
+            </span>
+            <span className="pixel-font text-[8.5px] sm:text-[9.5px] text-[#6b3a1b] truncate max-w-[92px]">
+              {profile.name} • {dial.label}
+            </span>
+          </div>
+
+          <div className="wood-inner px-2 py-0.5 flex items-center justify-between gap-2">
+            <span data-testid="hud-water" className="pixel-font text-[9px] sm:text-[10px] text-[#2864b8] font-bold">
+              💧 {profile.water.toFixed(1)} W
+            </span>
+            <button
+              type="button"
+              data-testid="hud-wood"
+              onClick={onOpenWoodpile}
+              title="Open Woodpile Storage"
+              className="pixel-font text-[9px] sm:text-[10px] text-[#593310] font-bold hover:brightness-110 cursor-pointer"
+            >
+              🪵 {profile.wood}/{profile.woodpileCapacity}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="wood-panel px-2 py-1 flex items-center gap-1.5 text-[9px] sm:text-[10px]">
+        <div className="wood-inner px-1.5 py-0.5 flex items-center gap-1" title="Farm Bucks (Soft)">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#5ec746] border border-[#245916]" />
+          <span data-testid="hud-bucks" className="pixel-font text-[#2c591a] font-bold">
+            {profile.farmBucks} B
+          </span>
+        </div>
+        <div className="wood-inner px-1.5 py-0.5 flex items-center gap-1" title="Harvest Gold (Hard)">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#ffd447] border border-[#995c14]" />
+          <span data-testid="hud-gold" className="pixel-font text-[#73420a] font-bold">
+            {profile.harvestGold.toFixed(2)} HG
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="hud-shed-btn"
+          onClick={() => onOpenFarmModal('shed')}
+          className="wood-inner px-1.5 py-0.5 hidden sm:flex items-center gap-1 hover:brightness-105 cursor-pointer"
+          title="Open Shed & Market"
+        >
+          <span className="pixel-font text-[#4a2610]">
+            📦 {profile.shedUsed}/{profile.shedCapacity}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="toggle-edit-mode-btn"
+          onClick={onToggleEditMode}
+          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${editMode ? 'active' : ''}`}
+        >
+          📐 Edit
+        </button>
+        <button
+          type="button"
+          data-testid="open-shop-btn"
+          onClick={() => onOpenFarmModal('shop')}
+          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+        >
+          🛒 Shop
+        </button>
+        <button
+          type="button"
+          data-testid="open-farm-modal-btn"
+          onClick={() => onOpenFarmModal('shop')}
+          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+        >
+          🏪 Farm
+        </button>
+        <button
+          type="button"
+          data-testid="open-orders-btn"
+          onClick={onOpenOrderBoard}
+          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+        >
+          🚚 Orders
+        </button>
+        <button
+          type="button"
+          data-testid="open-boat-dock-btn"
+          onClick={onOpenBoatDock}
+          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+        >
+          ⛵ Boat
+        </button>
+        <button
+          type="button"
+          data-testid="open-auto-farm-btn"
+          onClick={onOpenAutoFarm}
+          title="Auto-Harvest & Auto-Plant Settings"
+          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+            profile.autoHarvest ? 'active' : ''
+          }`}
+        >
+          🤖 Auto
+        </button>
+        {devToolsEnabled && (
+          <button
+            type="button"
+            data-testid="open-dev-modal-btn"
+            onClick={onOpenDevModal}
+            className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          >
+            🛠 Dev
+          </button>
+        )}
+      </div>
+
+      {rainstorm && (
+        <div className="wood-panel px-2 py-0.5 pixel-font text-[9px] text-[#1c4b82] font-bold">
+          🌧 20× RAINSTORM PREVIEW (SPEED ONLY)
+        </div>
+      )}
+    </div>
+  );
+}

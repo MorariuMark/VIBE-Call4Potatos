@@ -1,0 +1,349 @@
+export type TimeOfDay = 'day' | 'sunset' | 'night';
+
+export type ZoneId =
+  | 'starter_yard'
+  | 'south_meadow'
+  | 'pasture_clearing'
+  | 'west_orchard';
+
+export type CameraPresetId =
+  | 'overview'
+  | 'homestead'
+  | 'plots'
+  | 'farmer'
+  | 'barn'
+  | 'forest'
+  | 'windmill'
+  | 'mine'
+  | 'dock'
+  | 'market'
+  | 'orders';
+
+export interface VisualFilterSettings {
+  outlines: boolean;
+  ps1Pixel: boolean;
+  dof: boolean;
+  bloom: boolean;
+  shadows: boolean;
+  hud: boolean;
+}
+
+export type HotbarToolId =
+  | 'hoe'
+  | 'watering_can'
+  | 'axe'
+  | 'wheat_seeds'
+  | 'potato_seeds'
+  | 'tomato_seeds'
+  | 'shed_inspect'
+  | 'lantern';
+
+export type PlotCropStage =
+  | 'empty'
+  | 'planted_dry'
+  | 'planted_wet'
+  | 'mature'
+  | 'withered';
+
+export type CropId =
+  | 'wheat'
+  | 'potato'
+  | 'tomato'
+  | 'carrot'
+  | 'corn'
+  | 'pumpkin'
+  | 'golden_berry';
+
+export type GridRotation = 0 | 90 | 180 | 270;
+
+export type PlacementKind =
+  | 'farmhouse'
+  | 'well'
+  | 'broken_barn'
+  | 'repaired_barn'
+  | 'shed'
+  | 'dirt_plot'
+  | 'sprinkler';
+
+export interface GridFootprint {
+  footprintW: number;
+  footprintD: number;
+}
+
+export interface GridPlacement extends GridFootprint {
+  id: string;
+  kind: PlacementKind;
+  gridX: number;
+  gridZ: number;
+  rotation: GridRotation;
+  zoneId?: ZoneId;
+  movable: boolean;
+}
+
+export interface PlacementRecord extends GridPlacement {}
+
+export interface ZoneDefinition {
+  id: ZoneId;
+  label: string;
+  unlockedByDefault: boolean;
+  unlockLevel: number;
+  unlockBucks: number;
+  unlockWood: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface ForestTreePlacement {
+  id: string;
+  gridX: number;
+  gridZ: number;
+  scale: number;
+}
+
+export interface StarterPlotState {
+  id: string;
+  label: string;
+  gridX: number;
+  gridZ: number;
+  stage: PlotCropStage;
+}
+
+export interface StarterHudState {
+  level: number;
+  water: number;
+  farmBucks: number;
+  harvestGold: number;
+  wood: number;
+  wheatSeeds: number;
+  shedUsed: number;
+  shedCapacity: number;
+  barnRepaired: boolean;
+}
+
+export interface CropConfig {
+  id: CropId;
+  name: string;
+  unlockLevel: number;
+  seedCostBucks: number;
+  waterCost: number;
+  growthSeconds: number;
+  minYield: number;
+  maxYield: number;
+  shedSlotsPerUnit: number;
+  unwateredGraceSeconds: number;
+  matureGraceSeconds: number;
+  sellBucksPerUnit: number;
+  sellGoldPerUnit: number;
+  xpPerHarvest: number;
+}
+
+export interface ShedUpgradeTier {
+  tier: number;
+  capacity: number;
+  costBucks: number;
+  costWood: number;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  level: number;
+  water: number;
+  farmBucks: number;
+  harvestGold: number;
+  wood: number;
+  barnRepaired: boolean;
+  updatedAtMs: number;
+}
+
+export interface PlotSnapshot {
+  plotId: string;
+  gridX: number;
+  gridZ: number;
+  cropId: CropId | null;
+  plantedAtMs: number | null;
+  wateredAtMs: number | null;
+  waterSpent: number;
+  stage: PlotCropStage;
+  matureAtMs: number | null;
+  witherAtMs: number | null;
+  progress: number;
+  remainingSeconds: number;
+}
+
+export interface ForestTreeSnapshot {
+  treeId: string;
+  gridX: number;
+  gridZ: number;
+  scale: number;
+  choppedAtMs: number | null;
+  respawnAtMs: number | null;
+  isStanding: boolean;
+}
+
+export type AutoPlantMode = 'none' | 'same' | 'selected';
+
+export interface SprinklerSnapshot {
+  sprinklerId: string;
+  gridX: number;
+  gridZ: number;
+  waterStored: number;
+  insufficientWater: boolean;
+}
+
+export interface ProfileSnapshot {
+  id: string;
+  name: string;
+  xp: number;
+  level: number;
+  nextLevelXp: number | null;
+  water: number;
+  farmBucks: number;
+  harvestGold: number;
+  pendingGold: number;
+  wood: number;
+  woodpileCapacity: number;
+  shedTier: number;
+  shedUsed: number;
+  shedCapacity: number;
+  barnRepaired: boolean;
+  autoHarvest: boolean;
+  autoPlantMode: AutoPlantMode;
+  autoPlantCropId: CropId | null;
+  unlockedZones: ZoneId[];
+  placements: PlacementRecord[];
+  plots: PlotSnapshot[];
+  sprinklers: SprinklerSnapshot[];
+  forestTrees: ForestTreeSnapshot[];
+  inventory: Record<string, number>;
+  truckOrders: TruckOrderSnapshot[];
+  boatContract: BoatContractSnapshot;
+  serverTimeMs: number;
+}
+
+export interface OrderItemSpec {
+  itemKey: string;
+  cropId: CropId | null;
+  label: string;
+  requiredQty: number;
+  deliveredQty: number;
+  embeddedWaterPerUnit: number;
+}
+
+export interface TruckOrderSnapshot {
+  id: string;
+  slotIndex: number;
+  buyerName: string;
+  isPremium: boolean;
+  items: OrderItemSpec[];
+  embeddedWater: number;
+  rewardBucks: number;
+  rewardGold: number;
+  rewardXp: number;
+  status: 'open' | 'loading';
+  createdAtMs: number;
+}
+
+export interface BoatCrateSnapshot {
+  crateIndex: number;
+  itemKey: string;
+  cropId: CropId | null;
+  label: string;
+  requiredQty: number;
+  deliveredQty: number;
+  embeddedWaterPerUnit: number;
+  crateRewardBucks: number;
+  crateRewardXp: number;
+  filled: boolean;
+}
+
+export interface BoatContractSnapshot {
+  id: string;
+  weekNumber: number;
+  title: string;
+  status: 'docked' | 'away';
+  crates: BoatCrateSnapshot[];
+  embeddedWater: number;
+  completionBonusBucks: number;
+  completionBonusGold: number;
+  completionBonusXp: number;
+  expiresAtMs: number;
+  nextArrivalAtMs: number | null;
+}
+
+export interface DeliverTruckOrderResult {
+  profile: ProfileSnapshot;
+  completed: boolean;
+  truckDeparted: boolean;
+  deliveredUnits: number;
+  rewardBucks: number;
+  rewardGold: number;
+  rewardXp: number;
+}
+
+export interface LoadBoatCrateResult {
+  profile: ProfileSnapshot;
+  crateIndex: number;
+  deliveredUnits: number;
+  crateFilled: boolean;
+  boatDeparted: boolean;
+  bucksGained: number;
+  goldGained: number;
+  xpGained: number;
+}
+
+export interface UpdateAutoFarmRequest {
+  autoHarvest?: boolean;
+  autoPlantMode?: AutoPlantMode;
+  autoPlantCropId?: CropId | null;
+}
+
+export interface AutoFarmHarvestedDetail {
+  plotId: string;
+  cropId: CropId;
+  quantity: number;
+  xpGained: number;
+  replantedCropId: CropId | null;
+}
+
+export interface AutoFarmRunResult {
+  profile: ProfileSnapshot;
+  harvestedCount: number;
+  plantedCount: number;
+  shedFull: boolean;
+  outOfSeeds: boolean;
+  harvestedDetails: AutoFarmHarvestedDetail[];
+}
+
+export interface DevPatchProfileRequest {
+  water?: number;
+  farmBucks?: number;
+  harvestGold?: number;
+  wood?: number;
+  xp?: number;
+  level?: number;
+  shedTier?: number;
+  barnRepaired?: boolean;
+  wheatSeeds?: number;
+  crops?: Partial<Record<CropId, number>>;
+  fastForwardSeconds?: number;
+}
+
+export interface SeedStack {
+  cropId: CropId;
+  quantity: number;
+  stackIndex: number;
+}
+
+export interface LayoutPlacementUpdate {
+  id: string;
+  gridX: number;
+  gridZ: number;
+  rotation: GridRotation;
+}
+
+export interface SaveLayoutRequest {
+  placements: LayoutPlacementUpdate[];
+}

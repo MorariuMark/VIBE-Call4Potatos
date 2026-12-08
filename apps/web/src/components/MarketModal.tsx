@@ -1,0 +1,395 @@
+import {
+  CROP_CONFIGS,
+  CROP_TO_SEED_RATIOS,
+  getCropAverageMetrics,
+  getMaxSeedConversionBatches,
+  type CropId,
+  type ProfileSnapshot,
+} from '@valleyyield/shared';
+import { useMemo, useState } from 'react';
+
+interface MarketModalProps {
+  profile: ProfileSnapshot;
+  busy: boolean;
+  onClose: () => void;
+  onBuySeeds: (cropId: CropId, quantity: number) => void;
+  onSellCrop: (cropId: CropId, quantity: number, currency: 'bucks' | 'gold') => void;
+  onConvertCropToSeeds: (cropId: CropId, batches: number) => void;
+}
+
+type MarketTab = 'buy' | 'sell';
+
+const CROP_BADGES: Record<CropId, { emoji: string; accent: string }> = {
+  wheat: { emoji: '🌾', accent: 'bg-[#f8e39b] border-[#c4922c]' },
+  potato: { emoji: '🥔', accent: 'bg-[#ead2ad] border-[#9e6b36]' },
+  tomato: { emoji: '🍅', accent: 'bg-[#fad0c8] border-[#c43a2b]' },
+  carrot: { emoji: '🥕', accent: 'bg-[#fde0ba] border-[#cf6715]' },
+  corn: { emoji: '🌽', accent: 'bg-[#fcf0a6] border-[#bfa017]' },
+  pumpkin: { emoji: '🎃', accent: 'bg-[#ffd8b8] border-[#c45b16]' },
+  golden_berry: { emoji: '✨', accent: 'bg-[#fff2a6] border-[#d4a418]' },
+};
+
+const BUY_QUANTITIES = [1, 5, 10] as const;
+
+function formatGrowthDuration(seconds: number): string {
+  if (seconds >= 3600) {
+    const hours = seconds / 3600;
+    return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes}m`;
+}
+
+export function MarketModal({
+  profile,
+  busy,
+  onClose,
+  onBuySeeds,
+  onSellCrop,
+  onConvertCropToSeeds,
+}: MarketModalProps) {
+  const [tab, setTab] = useState<MarketTab>('buy');
+
+  const crops = useMemo(() => Object.values(CROP_CONFIGS), []);
+
+  const harvestedEntries = useMemo(
+    () =>
+      crops
+        .map((crop) => ({
+          crop,
+          qty: Math.max(0, Math.floor(profile.inventory[`crop:${crop.id}`] ?? 0)),
+        }))
+        .filter((entry) => entry.qty > 0),
+    [crops, profile.inventory],
+  );
+
+  const totalHarvestUnits = useMemo(
+    () => harvestedEntries.reduce((sum, entry) => sum + entry.qty, 0),
+    [harvestedEntries],
+  );
+
+  const usedShedFromCrops = useMemo(
+    () =>
+      harvestedEntries.reduce(
+        (sum, entry) => sum + entry.qty * entry.crop.shedSlotsPerUnit,
+        0,
+      ),
+    [harvestedEntries],
+  );
+
+  return (
+    <div
+      data-testid="market-modal"
+      className="pointer-events-auto absolute inset-0 z-40 bg-black/55 flex items-center justify-center p-3"
+    >
+      <div className="wood-panel w-full max-w-[600px] max-h-[90%] flex flex-col p-3.5 gap-2.5 text-[#3d210f]">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="pixel-font text-xs sm:text-sm font-bold flex items-center gap-1.5">
+              <span>🏪</span>
+              <span>VILLAGE MARKET</span>
+            </div>
+            <div className="text-[11px] text-[#5e3414] mt-0.5">
+              Buy crop seeds &amp; sell your valley harvest
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="close-market-modal-btn"
+            onClick={onClose}
+            className="zone-chip pixel-font px-2.5 py-1 font-bold shrink-0"
+          >
+            ✕ CLOSE
+          </button>
+        </div>
+
+        {/* Live Balances & Shed Usage */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="px-2.5 py-1 rounded bg-[#faebd0] border border-[#b57a42] font-bold">
+            💵 Farm Bucks: <span className="text-[#2f6e18]">{profile.farmBucks} B</span>
+          </div>
+          <div className="px-2.5 py-1 rounded bg-[#faebd0] border border-[#b57a42] font-bold">
+            🪙 Harvest Gold:{' '}
+            <span className="text-[#9e6804]">{profile.harvestGold.toFixed(2)} HG</span>
+          </div>
+          <div
+            className="px-2.5 py-1 rounded bg-[#faebd0] border border-[#b57a42] font-bold"
+            title={`Crops use ${usedShedFromCrops} slots; total Shed usage ${profile.shedUsed}/${profile.shedCapacity}`}
+          >
+            📦 Shed: {profile.shedUsed}/{profile.shedCapacity}
+            {usedShedFromCrops > 0 ? ` (${usedShedFromCrops} crop slots)` : ''}
+          </div>
+        </div>
+
+        {/* Buy / Sell Tabs */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-testid="market-tab-buy"
+            onClick={() => setTab('buy')}
+            className={`zone-chip pixel-font py-1.5 font-bold ${tab === 'buy' ? 'active' : ''}`}
+          >
+            🌱 Buy Seeds
+          </button>
+          <button
+            type="button"
+            data-testid="market-tab-sell"
+            onClick={() => setTab('sell')}
+            className={`zone-chip pixel-font py-1.5 font-bold ${tab === 'sell' ? 'active' : ''}`}
+          >
+            🧺 Sell Crops ({totalHarvestUnits})
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="wood-inner p-2.5 overflow-y-auto flex-1 flex flex-col gap-2 text-xs">
+          {tab === 'buy' &&
+            crops.map((crop) => {
+              const badge = CROP_BADGES[crop.id];
+              const unlocked = profile.level >= crop.unlockLevel;
+              const ownedSeeds = Math.max(
+                0,
+                Math.floor(profile.inventory[`seed:${crop.id}`] ?? 0),
+              );
+              const metrics = getCropAverageMetrics(crop.id);
+
+              return (
+                <div
+                  key={crop.id}
+                  data-testid={`market-buy-row-${crop.id}`}
+                  className={`rounded border p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                    unlocked
+                      ? 'bg-[#faebd0] border-[#b57a42]'
+                      : 'bg-[#e8d7bc] border-[#a88c6c] opacity-85'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded border-2 flex items-center justify-center text-lg shrink-0 ${badge.accent}`}
+                    >
+                      {badge.emoji}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="pixel-font text-[11px] font-bold">{crop.name}</span>
+                        <span
+                          className={`pixel-font text-[9px] px-1.5 py-0.5 rounded border ${
+                            unlocked
+                              ? 'bg-[#d9f2cc] border-[#4b8a2e] text-[#285415]'
+                              : 'bg-[#f5d5d0] border-[#a64034] text-[#7a1f16]'
+                          }`}
+                        >
+                          {unlocked ? `Lv ${crop.unlockLevel}` : `🔒 Unlocks Lv ${crop.unlockLevel}`}
+                        </span>
+                        <span className="text-[10.5px] font-semibold text-[#5e3414]">
+                          Owned: {ownedSeeds}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#5e3414] mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
+                        <span>💵 {crop.seedCostBucks} B</span>
+                        <span>💧 {crop.waterCost} W</span>
+                        <span>⏱ {formatGrowthDuration(crop.growthSeconds)}</span>
+                        <span>🧺 Avg Yield {metrics.avgYield}</span>
+                        <span>
+                          📈 Avg {metrics.avgBucks} B / {metrics.avgGold.toFixed(2)} HG
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
+                    {BUY_QUANTITIES.map((qty) => {
+                      const totalCost = crop.seedCostBucks * qty;
+                      const canBuy = !busy && unlocked && profile.farmBucks >= totalCost;
+                      return (
+                        <button
+                          key={qty}
+                          type="button"
+                          data-testid={`market-buy-${crop.id}-${qty}`}
+                          disabled={!canBuy}
+                          onClick={() => onBuySeeds(crop.id, qty)}
+                          title={`Buy ${qty} ${crop.name} seed(s) for ${totalCost} B`}
+                          className="zone-chip pixel-font px-2 py-1 font-bold disabled:opacity-40"
+                        >
+                          +{qty} ({totalCost}B)
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+          {tab === 'sell' &&
+            (harvestedEntries.length === 0 ? (
+              <div
+                data-testid="market-sell-empty"
+                className="bg-[#faebd0] border border-[#b57a42] rounded p-5 flex flex-col items-center justify-center text-center gap-2.5 my-auto"
+              >
+                <div className="text-2xl">🧺</div>
+                <div className="pixel-font text-[11px] font-bold">
+                  NO HARVESTED CROPS IN YOUR SHED
+                </div>
+                <div className="text-[11px] text-[#5e3414] max-w-[340px]">
+                  Plant seeds on your farm plots, water them, and harvest ripe crops to sell them
+                  for Farm Bucks or Harvest Gold.
+                </div>
+                <button
+                  type="button"
+                  data-testid="market-switch-to-buy-btn"
+                  onClick={() => setTab('buy')}
+                  className="zone-chip active pixel-font px-3 py-1.5 font-bold"
+                >
+                  🌱 Browse Seeds
+                </button>
+              </div>
+            ) : (
+              harvestedEntries.map(({ crop, qty }) => {
+                const badge = CROP_BADGES[crop.id];
+                const totalBucks = qty * crop.sellBucksPerUnit;
+                const totalGold = (qty * crop.sellGoldPerUnit).toFixed(2);
+                const ratio = CROP_TO_SEED_RATIOS[crop.id];
+                const maxBatches = getMaxSeedConversionBatches(crop.id, qty);
+
+                return (
+                  <div
+                    key={crop.id}
+                    data-testid={`market-sell-row-${crop.id}`}
+                    className="bg-[#faebd0] border border-[#b57a42] rounded p-2.5 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-9 h-9 rounded border-2 flex items-center justify-center text-base shrink-0 ${badge.accent}`}
+                        >
+                          {badge.emoji}
+                        </div>
+                        <div>
+                          <div className="pixel-font text-[11px] font-bold">
+                            {crop.name} ×{qty}
+                          </div>
+                          <div className="text-[11px] text-[#5e3414]">
+                            Unit: {crop.sellBucksPerUnit} B or {crop.sellGoldPerUnit.toFixed(2)} HG
+                            {' • '}
+                            Total: {totalBucks} B / {totalGold} HG
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1 bg-[#f2dec0] border border-[#c9965c] rounded p-1.5">
+                        <span className="text-[10px] font-bold text-[#2f6e18] mr-1">💵 Bucks:</span>
+                        <button
+                          type="button"
+                          data-testid={`market-sell-${crop.id}-bucks-1`}
+                          disabled={busy || qty < 1}
+                          onClick={() => onSellCrop(crop.id, 1, 'bucks')}
+                          className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                        >
+                          Sell 1 ({crop.sellBucksPerUnit}B)
+                        </button>
+                        {qty >= 5 && (
+                          <button
+                            type="button"
+                            data-testid={`market-sell-${crop.id}-bucks-5`}
+                            disabled={busy}
+                            onClick={() => onSellCrop(crop.id, 5, 'bucks')}
+                            className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                          >
+                            Sell 5 ({5 * crop.sellBucksPerUnit}B)
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid={`market-sell-${crop.id}-bucks-all`}
+                          disabled={busy || qty < 1}
+                          onClick={() => onSellCrop(crop.id, qty, 'bucks')}
+                          className="zone-chip active pixel-font px-2 py-0.5 font-bold disabled:opacity-40"
+                        >
+                          Sell All ({totalBucks}B)
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1 bg-[#f2dec0] border border-[#c9965c] rounded p-1.5">
+                        <span className="text-[10px] font-bold text-[#9e6804] mr-1">🪙 Gold:</span>
+                        <button
+                          type="button"
+                          data-testid={`market-sell-${crop.id}-gold-1`}
+                          disabled={busy || qty < 1}
+                          onClick={() => onSellCrop(crop.id, 1, 'gold')}
+                          className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                        >
+                          Sell 1 ({crop.sellGoldPerUnit.toFixed(2)}HG)
+                        </button>
+                        {qty >= 5 && (
+                          <button
+                            type="button"
+                            data-testid={`market-sell-${crop.id}-gold-5`}
+                            disabled={busy}
+                            onClick={() => onSellCrop(crop.id, 5, 'gold')}
+                            className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                          >
+                            Sell 5 ({(5 * crop.sellGoldPerUnit).toFixed(2)}HG)
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid={`market-sell-${crop.id}-gold-all`}
+                          disabled={busy || qty < 1}
+                          onClick={() => onSellCrop(crop.id, qty, 'gold')}
+                          className="zone-chip active pixel-font px-2 py-0.5 font-bold disabled:opacity-40"
+                        >
+                          Sell All ({totalGold}HG)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 bg-[#e8f5df] border border-[#6ca64e] rounded p-1.5">
+                      <span className="text-[10.5px] font-bold text-[#285415]">
+                        🌱 To Seeds ({ratio.cropsRequired} {crop.name} → {ratio.seedsProduced} Seed{ratio.seedsProduced > 1 ? 's' : ''}):
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid={`market-convert-${crop.id}-1`}
+                          disabled={busy || maxBatches < 1}
+                          onClick={() => onConvertCropToSeeds(crop.id, 1)}
+                          className="zone-chip pixel-font px-2 py-0.5 bg-[#d9f2cc] border-[#4b8a2e] text-[#285415] font-bold disabled:opacity-40"
+                        >
+                          Convert 1× ({ratio.cropsRequired}→{ratio.seedsProduced})
+                        </button>
+                        {maxBatches >= 5 && (
+                          <button
+                            type="button"
+                            data-testid={`market-convert-${crop.id}-5`}
+                            disabled={busy}
+                            onClick={() => onConvertCropToSeeds(crop.id, 5)}
+                            className="zone-chip pixel-font px-2 py-0.5 bg-[#d9f2cc] border-[#4b8a2e] text-[#285415] font-bold disabled:opacity-40"
+                          >
+                            Convert 5× ({5 * ratio.cropsRequired}→{5 * ratio.seedsProduced})
+                          </button>
+                        )}
+                        {maxBatches > 1 && (
+                          <button
+                            type="button"
+                            data-testid={`market-convert-${crop.id}-max`}
+                            disabled={busy}
+                            onClick={() => onConvertCropToSeeds(crop.id, maxBatches)}
+                            className="zone-chip pixel-font px-2 py-0.5 bg-[#4b8a2e] border-[#285415] text-white font-bold disabled:opacity-40"
+                          >
+                            Convert Max ({maxBatches * ratio.cropsRequired}→{maxBatches * ratio.seedsProduced})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}

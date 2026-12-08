@@ -1,0 +1,147 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141926;
+  font-family: 'Inter', sans-serif;
+  user-select: none;
+}
+
+.pixel-font {
+  font-family: 'Silkscreen', monospace;
+  letter-spacing: 0.02em;
+}
+
+/* Authentic Stardew / PS1 Wooden HUD Panels */
+.wood-panel {
+  background: linear-gradient(180deg, #e8be82 0%, #d49d5a 100%);
+  border: 3px solid #3d210f;
+  box-shadow:
+    inset 0 2px 0 #fae0b4,
+    inset 0 -3px 0 #a86c32,
+    0 6px 18px rgba(0, 0, 0, 0.5);
+  border-radius: 8px;
+}
+
+.wood-inner {
+  background: #f5d8a8;
+  border: 2px solid #8a5122;
+  box-shadow: inset 0 2px 3px rgba(90, 45, 12, 0.25);
+  border-radius: 5px;
+}
+
+.hotbar-slot {
+  width: 42px;
+  height: 42px;
+  background: linear-gradient(180deg, #f3d4a0 0%, #dfae6b 100%);
+  border: 2px solid #7d471d;
+  box-shadow: inset 0 2px 2px rgba(255, 245, 220, 0.6);
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.hotbar-slot:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.hotbar-slot.active {
+  border: 3px solid #e63926;
+  background: linear-gradient(180deg, #fff3c4 0%, #f5c976 100%);
+  box-shadow:
+    0 0 10px rgba(255, 110, 60, 0.55),
+    inset 0 0 0 1px #fff8dc;
+}
+
+.zone-chip {
+  background: #eed09d;
+  border: 1.5px solid #7d471d;
+  color: #4a2610;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 8.5px;
+  cursor: pointer;
+  transition: all 0.1s ease;
+  text-align: center;
+}
+
+.zone-chip:hover {
+  background: #ffe9b8;
+}
+
+.zone-chip.active {
+  background: #d9862b;
+  color: #fffaf0;
+  border-color: #3d210f;
+}
+
+.ctrl-panel {
+  background: rgba(24, 18, 16, 0.9);
+  backdrop-filter: blur(8px);
+  border: 2px solid #593a24;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  border-radius: 10px;
+  color: #f6e7cf;
+}
+
+.ctrl-btn {
+  background: linear-gradient(180deg, #593924 0%, #3d2516 100%);
+  border: 1.5px solid #211209;
+  color: #f5e2c4;
+  border-radius: 6px;
+  padding: 4.5px 6px;
+  font-size: 9px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.ctrl-btn:hover {
+  filter: brightness(1.16);
+}
+
+.ctrl-btn.active {
+  background: linear-gradient(180deg, #e09a3c 0%, #b36b1c 100%);
+  border-color: #3d1f07;
+  color: #fffaf0;
+  box-shadow: 0 0 10px rgba(235, 165, 62, 0.4);
+}
+
+.loader-fill {
+  height: 100%;
+  width: 40%;
+  background: linear-gradient(90deg, #e69d35, #ffd86b);
+  animation: slideLoad 1s infinite ease-in-out;
+}
+
+@keyframes slideLoad {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@media (max-width: 639px) {
+  .hotbar-slot {
+    width: 34px;
+    height: 34px;
+  }
+}

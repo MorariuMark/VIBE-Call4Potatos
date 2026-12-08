@@ -1,0 +1,23 @@
+{
+  "name": "valleyyield",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @valleyyield/shared",
+    "dev": "npm run build:shared && concurrently -n server,web -c cyan,green \"npm run dev -w @valleyyield/server\" \"npm run dev -w @valleyyield/web\"",
+    "build": "npm run build:shared && npm run build -w @valleyyield/server && npm run build -w @valleyyield/web",
+    "typecheck": "npm run build:shared && npm run typecheck -w @valleyyield/shared && npm run typecheck -w @valleyyield/server && npm run typecheck -w @valleyyield/web",
+    "test": "npm run test -w @valleyyield/shared && npm run test -w @valleyyield/server && npm run test -w @valleyyield/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

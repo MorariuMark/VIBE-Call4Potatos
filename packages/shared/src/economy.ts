@@ -1,0 +1,378 @@
+import type { CropConfig, CropId, PlotCropStage, SeedStack, ShedUpgradeTier } from './types.js';
+
+export const MAX_GOLD_PER_WATER = 2.18;
+
+export const UNWATERED_GRACE_SECONDS = 7200; // 2 hours
+
+export const SPRINKLER_CONFIG = {
+  costBucks: 40,
+  footprintW: 1,
+  footprintD: 1,
+} as const;
+
+export const CROP_CONFIGS: Record<CropId, CropConfig> = {
+  wheat: {
+    id: 'wheat',
+    name: 'Wheat',
+    unlockLevel: 1,
+    seedCostBucks: 5,
+    waterCost: 1.0,
+    growthSeconds: 300,
+    minYield: 2,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 43200,
+    sellBucksPerUnit: 4,
+    sellGoldPerUnit: 0.3,
+    xpPerHarvest: 10,
+  },
+  potato: {
+    id: 'potato',
+    name: 'Potato',
+    unlockLevel: 1,
+    seedCostBucks: 10,
+    waterCost: 1.5,
+    growthSeconds: 900,
+    minYield: 2,
+    maxYield: 3,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 57600,
+    sellBucksPerUnit: 9,
+    sellGoldPerUnit: 0.66,
+    xpPerHarvest: 18,
+  },
+  tomato: {
+    id: 'tomato',
+    name: 'Tomato',
+    unlockLevel: 2,
+    seedCostBucks: 18,
+    waterCost: 2.0,
+    growthSeconds: 1800,
+    minYield: 2,
+    maxYield: 3,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 64800,
+    sellBucksPerUnit: 15,
+    sellGoldPerUnit: 0.96,
+    xpPerHarvest: 30,
+  },
+  carrot: {
+    id: 'carrot',
+    name: 'Carrot',
+    unlockLevel: 3,
+    seedCostBucks: 28,
+    waterCost: 2.5,
+    growthSeconds: 3600,
+    minYield: 3,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 86400,
+    sellBucksPerUnit: 18,
+    sellGoldPerUnit: 0.96,
+    xpPerHarvest: 45,
+  },
+  corn: {
+    id: 'corn',
+    name: 'Corn',
+    unlockLevel: 5,
+    seedCostBucks: 45,
+    waterCost: 3.5,
+    growthSeconds: 7200,
+    minYield: 3,
+    maxYield: 5,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 86400,
+    sellBucksPerUnit: 26,
+    sellGoldPerUnit: 1.16,
+    xpPerHarvest: 70,
+  },
+  pumpkin: {
+    id: 'pumpkin',
+    name: 'Pumpkin',
+    unlockLevel: 7,
+    seedCostBucks: 80,
+    waterCost: 5.0,
+    growthSeconds: 14400,
+    minYield: 2,
+    maxYield: 3,
+    shedSlotsPerUnit: 2,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 129600,
+    sellBucksPerUnit: 70,
+    sellGoldPerUnit: 2.96,
+    xpPerHarvest: 110,
+  },
+  golden_berry: {
+    id: 'golden_berry',
+    name: 'Golden Berry',
+    unlockLevel: 10,
+    seedCostBucks: 150,
+    waterCost: 8.0,
+    growthSeconds: 28800,
+    minYield: 2,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 172800,
+    sellBucksPerUnit: 115,
+    sellGoldPerUnit: 3.82,
+    xpPerHarvest: 180,
+  },
+};
+
+export const SHED_UPGRADE_TIERS: ShedUpgradeTier[] = [
+  { tier: 1, capacity: 25, costBucks: 0, costWood: 0 },
+  { tier: 2, capacity: 50, costBucks: 150, costWood: 20 },
+  { tier: 3, capacity: 85, costBucks: 400, costWood: 45 },
+  { tier: 4, capacity: 130, costBucks: 950, costWood: 85 },
+  { tier: 5, capacity: 200, costBucks: 2200, costWood: 140 },
+];
+
+export const WOODPILE_CAPACITY = 200;
+
+export const BARN_REPAIR_CONFIG = {
+  unlockLevel: 3,
+  costBucks: 250,
+  costWood: 40,
+  shedBonusCapacity: 15,
+} as const;
+
+export const FOREST_WOOD_CONFIG = {
+  minWood: 2,
+  maxWood: 4,
+  respawnSeconds: 900, // 15 minutes
+  xpPerChop: 8,
+} as const;
+
+export const COMPOST_SALVAGE_CONFIG = {
+  bucksReward: 2,
+  goldReward: 0,
+  returnCropSeed: 'wheat' as CropId,
+  returnSeedQty: 1,
+} as const;
+
+export function getDirtPlotCostBucks(currentPlotCount: number): number {
+  return 50 + Math.max(0, currentPlotCount - 3) * 50;
+}
+
+export const LEVEL_XP_THRESHOLDS = [
+  0, // Lv 1
+  40, // Lv 2
+  100, // Lv 3
+  200, // Lv 4
+  350, // Lv 5
+  550, // Lv 6
+  800, // Lv 7
+  1150, // Lv 8
+  1600, // Lv 9
+  2200, // Lv 10
+] as const;
+
+export function levelForXp(xp: number): number {
+  let lvl = 1;
+  for (let i = 0; i < LEVEL_XP_THRESHOLDS.length; i++) {
+    if (xp >= LEVEL_XP_THRESHOLDS[i]) {
+      lvl = i + 1;
+    }
+  }
+  return lvl;
+}
+
+export function nextLevelXpForLevel(level: number): number | null {
+  if (level >= LEVEL_XP_THRESHOLDS.length) return null;
+  return LEVEL_XP_THRESHOLDS[level] ?? null;
+}
+
+export function xpFloorForLevel(level: number): number {
+  const idx = Math.max(0, Math.min(LEVEL_XP_THRESHOLDS.length - 1, level - 1));
+  return LEVEL_XP_THRESHOLDS[idx];
+}
+
+export interface EvaluatedPlotState {
+  stage: PlotCropStage;
+  matureAtMs: number | null;
+  witherAtMs: number | null;
+  progress: number;
+  remainingSeconds: number;
+}
+
+/**
+ * Deterministic server/client plot growth and decay state evaluation.
+ */
+export function evaluatePlotState(
+  input: {
+    cropId: CropId | null;
+    plantedAtMs: number | null;
+    wateredAtMs: number | null;
+  },
+  nowMs: number,
+): EvaluatedPlotState {
+  if (!input.cropId || input.plantedAtMs === null) {
+    return {
+      stage: 'empty',
+      matureAtMs: null,
+      witherAtMs: null,
+      progress: 0,
+      remainingSeconds: 0,
+    };
+  }
+
+  const crop = CROP_CONFIGS[input.cropId];
+
+  if (input.wateredAtMs === null) {
+    const witherAtMs = input.plantedAtMs + crop.unwateredGraceSeconds * 1000;
+    if (nowMs >= witherAtMs) {
+      return {
+        stage: 'withered',
+        matureAtMs: null,
+        witherAtMs,
+        progress: 0,
+        remainingSeconds: 0,
+      };
+    }
+    return {
+      stage: 'planted_dry',
+      matureAtMs: null,
+      witherAtMs,
+      progress: 0,
+      remainingSeconds: Math.max(0, Math.ceil((witherAtMs - nowMs) / 1000)),
+    };
+  }
+
+  const growthMs = crop.growthSeconds * 1000;
+  const matureAtMs = input.wateredAtMs + growthMs;
+  const witherAtMs = matureAtMs + crop.matureGraceSeconds * 1000;
+
+  if (nowMs >= witherAtMs) {
+    return {
+      stage: 'withered',
+      matureAtMs,
+      witherAtMs,
+      progress: 1,
+      remainingSeconds: 0,
+    };
+  }
+
+  if (nowMs >= matureAtMs) {
+    return {
+      stage: 'mature',
+      matureAtMs,
+      witherAtMs,
+      progress: 1,
+      remainingSeconds: Math.max(0, Math.ceil((witherAtMs - nowMs) / 1000)),
+    };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - input.wateredAtMs);
+  return {
+    stage: 'planted_wet',
+    matureAtMs,
+    witherAtMs,
+    progress: Math.min(1, elapsedMs / growthMs),
+    remainingSeconds: Math.max(0, Math.ceil((matureAtMs - nowMs) / 1000)),
+  };
+}
+
+/**
+ * Calculates total Shed storage slots consumed by harvested crop inventory.
+ * Wood is stored separately in the Woodpile; seeds do not consume Shed slots.
+ */
+export function calculateShedUsed(_wood: number, inventory: Record<string, number>): number {
+  let used = 0;
+  for (const [key, qty] of Object.entries(inventory)) {
+    if (!key.startsWith('crop:') || qty <= 0) continue;
+    const cropId = key.slice(5) as CropId;
+    const cfg = CROP_CONFIGS[cropId];
+    used += qty * (cfg ? cfg.shedSlotsPerUnit : 1);
+  }
+  return used;
+}
+
+export function calculateShedCapacity(shedTier: number, barnRepaired: boolean): number {
+  const tierCfg =
+    SHED_UPGRADE_TIERS.find((t) => t.tier === shedTier) ?? SHED_UPGRADE_TIERS[0];
+  return tierCfg.capacity + (barnRepaired ? BARN_REPAIR_CONFIG.shedBonusCapacity : 0);
+}
+
+export const MAX_SEED_STACK_SIZE = 64;
+
+/**
+ * Splits seed inventory quantities into stacks capped at MAX_SEED_STACK_SIZE (64).
+ */
+export function buildSeedStacks(
+  inventory: Record<string, number>,
+  maxStack = MAX_SEED_STACK_SIZE,
+): SeedStack[] {
+  const stacks: SeedStack[] = [];
+  for (const cropId of Object.keys(CROP_CONFIGS) as CropId[]) {
+    let remaining = Math.max(0, Math.floor(inventory[`seed:${cropId}`] ?? 0));
+    let stackIndex = 0;
+    while (remaining > 0) {
+      const qty = Math.min(maxStack, remaining);
+      stacks.push({ cropId, quantity: qty, stackIndex });
+      remaining -= qty;
+      stackIndex += 1;
+    }
+  }
+  return stacks;
+}
+
+/**
+ * Computes expected average harvest yield and Farm Bucks / Harvest Gold value for a crop.
+ */
+export function getCropAverageMetrics(cropId: CropId): {
+  avgYield: number;
+  avgBucks: number;
+  avgGold: number;
+} {
+  const crop = CROP_CONFIGS[cropId];
+  const avgYield = (crop.minYield + crop.maxYield) / 2;
+  return {
+    avgYield,
+    avgBucks: Math.round(avgYield * crop.sellBucksPerUnit * 100) / 100,
+    avgGold: Math.round(avgYield * crop.sellGoldPerUnit * 1000) / 1000,
+  };
+}
+
+export interface CropToSeedRatio {
+  cropsRequired: number;
+  seedsProduced: number;
+}
+
+/**
+ * Balanced crop-to-seed conversion ratios across all 7 crop tiers.
+ * Yields >= 100% and <= 135% of Farm Bucks sell value in equivalent seed value
+ * so replanting harvested crops is rewarding without creating a currency exploit.
+ */
+export const CROP_TO_SEED_RATIOS: Record<CropId, CropToSeedRatio> = {
+  wheat: { cropsRequired: 1, seedsProduced: 1 },
+  potato: { cropsRequired: 1, seedsProduced: 1 },
+  tomato: { cropsRequired: 1, seedsProduced: 1 },
+  carrot: { cropsRequired: 3, seedsProduced: 2 },
+  corn: { cropsRequired: 3, seedsProduced: 2 },
+  pumpkin: { cropsRequired: 1, seedsProduced: 1 },
+  golden_berry: { cropsRequired: 1, seedsProduced: 1 },
+};
+
+export function calculateCropToSeedConversion(
+  cropId: CropId,
+  batches: number,
+): { cropsConsumed: number; seedsProduced: number } {
+  const ratio = CROP_TO_SEED_RATIOS[cropId];
+  const cleanBatches = Math.max(0, Math.floor(batches));
+  return {
+    cropsConsumed: cleanBatches * ratio.cropsRequired,
+    seedsProduced: cleanBatches * ratio.seedsProduced,
+  };
+}
+
+export function getMaxSeedConversionBatches(cropId: CropId, ownedCrops: number): number {
+  const ratio = CROP_TO_SEED_RATIOS[cropId];
+  const cleanOwned = Math.max(0, Math.floor(ownedCrops));
+  return Math.floor(cleanOwned / ratio.cropsRequired);
+}

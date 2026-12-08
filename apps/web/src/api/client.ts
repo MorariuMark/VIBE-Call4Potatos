@@ -1,0 +1,174 @@
+import type {
+  AutoFarmRunResult,
+  CropId,
+  DeliverTruckOrderResult,
+  DevPatchProfileRequest,
+  LayoutPlacementUpdate,
+  LoadBoatCrateResult,
+  ProfileSnapshot,
+  ProfileSummary,
+  UpdateAutoFarmRequest,
+  ZoneId,
+} from '@valleyyield/shared';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    ...init,
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      String(data.error ?? 'API_ERROR'),
+      String(data.message ?? `Request failed (${res.status})`),
+    );
+  }
+  return data as T;
+}
+
+export const apiClient = {
+  health: () => request<{ ok: boolean; devToolsEnabled: boolean }>('/api/health'),
+  listProfiles: () => request<{ profiles: ProfileSummary[] }>('/api/profiles'),
+  createProfile: (name: string) =>
+    request<{ profile: ProfileSnapshot }>('/api/profiles', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  getProfile: (id: string) => request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}`),
+  resetProfile: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/reset`, { method: 'POST' }),
+  deleteProfile: (id: string) =>
+    request<{ ok: boolean; profiles: ProfileSummary[] }>(`/api/profiles/${id}`, {
+      method: 'DELETE',
+    }),
+  buySeeds: (id: string, cropId: CropId, quantity: number) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/seeds/buy`, {
+      method: 'POST',
+      body: JSON.stringify({ cropId, quantity }),
+    }),
+  plantCrop: (id: string, plotId: string, cropId: CropId) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/plots/${plotId}/plant`, {
+      method: 'POST',
+      body: JSON.stringify({ cropId }),
+    }),
+  waterPlot: (id: string, plotId: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/plots/${plotId}/water`, {
+      method: 'POST',
+    }),
+  harvestPlot: (id: string, plotId: string) =>
+    request<{
+      profile: ProfileSnapshot;
+      harvested: { cropId: CropId; quantity: number; xpGained: number };
+    }>(`/api/profiles/${id}/plots/${plotId}/harvest`, { method: 'POST' }),
+  compostPlot: (id: string, plotId: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/plots/${plotId}/compost`, {
+      method: 'POST',
+    }),
+  sellCrop: (id: string, cropId: CropId, quantity: number, currency: 'bucks' | 'gold') =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/inventory/sell`, {
+      method: 'POST',
+      body: JSON.stringify({ cropId, quantity, currency }),
+    }),
+  convertCropToSeeds: (id: string, cropId: CropId, batches: number) =>
+    request<{ profile: ProfileSnapshot; cropsConsumed: number; seedsProduced: number }>(
+      `/api/profiles/${id}/inventory/convert-seeds`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ cropId, batches }),
+      },
+    ),
+  chopTree: (id: string, treeId: string) =>
+    request<{ profile: ProfileSnapshot; woodGained: number }>(
+      `/api/profiles/${id}/forest/${treeId}/chop`,
+      { method: 'POST' },
+    ),
+  upgradeShed: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/shed/upgrade`, { method: 'POST' }),
+  repairBarn: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/barn/repair`, { method: 'POST' }),
+  saveLayout: (id: string, placements: LayoutPlacementUpdate[]) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/layout`, {
+      method: 'POST',
+      body: JSON.stringify({ placements }),
+    }),
+  unlockZone: (id: string, zoneId: ZoneId) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/zones/unlock`, {
+      method: 'POST',
+      body: JSON.stringify({ zoneId }),
+    }),
+  buyPlot: (id: string, gridX?: number, gridZ?: number) =>
+    request<{ profile: ProfileSnapshot; newPlotId: string; costBucks: number }>(
+      `/api/profiles/${id}/plots/buy`,
+      {
+        method: 'POST',
+        body: JSON.stringify(
+          gridX !== undefined && gridZ !== undefined ? { gridX, gridZ } : {},
+        ),
+      },
+    ),
+  buySprinkler: (id: string, gridX?: number, gridZ?: number, initialWater = 0) =>
+    request<{ profile: ProfileSnapshot; newSprinklerId: string; costBucks: number }>(
+      `/api/profiles/${id}/sprinklers/buy`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(gridX !== undefined && gridZ !== undefined ? { gridX, gridZ } : {}),
+          initialWater,
+        }),
+      },
+    ),
+  fillSprinkler: (id: string, sprinklerId: string, amount: number) =>
+    request<{ profile: ProfileSnapshot }>(
+      `/api/profiles/${id}/sprinklers/${sprinklerId}/fill`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ amount }),
+      },
+    ),
+  completeWellMinigame: (id: string, gameId: string, score?: number) =>
+    request<{ profile: ProfileSnapshot; waterGained: number; bucksGained: number }>(
+      `/api/profiles/${id}/minigames/well/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify(score !== undefined ? { gameId, score } : { gameId }),
+      },
+    ),
+  updateAutoFarmSettings: (id: string, settings: UpdateAutoFarmRequest) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/auto-farm`, {
+      method: 'PATCH',
+      body: JSON.stringify(settings),
+    }),
+  runAutoFarm: (id: string) =>
+    request<AutoFarmRunResult>(`/api/profiles/${id}/auto-farm/run`, {
+      method: 'POST',
+    }),
+  deliverTruckOrder: (id: string, orderId: string, itemKey?: string) =>
+    request<DeliverTruckOrderResult>(`/api/profiles/${id}/orders/${orderId}/deliver`, {
+      method: 'POST',
+      body: JSON.stringify(itemKey ? { itemKey } : {}),
+    }),
+  rerollTruckOrder: (id: string, orderId: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/orders/${orderId}/reroll`, {
+      method: 'POST',
+    }),
+  loadBoatCrate: (id: string, crateIndex: number) =>
+    request<LoadBoatCrateResult>(`/api/profiles/${id}/boat/crates/${crateIndex}/load`, {
+      method: 'POST',
+    }),
+  devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
+    request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+};

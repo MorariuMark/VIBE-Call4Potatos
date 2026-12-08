@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BARN_REPAIR_CONFIG,
+  CROP_CONFIGS,
+  CROP_TO_SEED_RATIOS,
+  MAX_GOLD_PER_WATER,
+  MAX_SEED_STACK_SIZE,
+  SHED_UPGRADE_TIERS,
+  WOODPILE_CAPACITY,
+  buildSeedStacks,
+  calculateCropToSeedConversion,
+  calculateShedCapacity,
+  calculateShedUsed,
+  evaluatePlotState,
+  getCropAverageMetrics,
+  getDirtPlotCostBucks,
+  getMaxSeedConversionBatches,
+  levelForXp,
+  nextLevelXpForLevel,
+  type CropId,
+} from '../index.js';
+
+describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
+  it('enforces <= MAX_GOLD_PER_WATER across all 7 crop tiers even at max yield', () => {
+    for (const crop of Object.values(CROP_CONFIGS)) {
+      const maxGold = crop.maxYield * crop.sellGoldPerUnit;
+      const goldPerWater = maxGold / crop.waterCost;
+      expect(goldPerWater).toBeLessThanOrEqual(MAX_GOLD_PER_WATER);
+      expect(goldPerWater).toBeGreaterThanOrEqual(1.19);
+    }
+  });
+
+  it('evaluates plot lifecycle transitions: empty -> planted_dry -> withered (2h)', () => {
+    const t0 = 1_700_000_000_000;
+    expect(evaluatePlotState({ cropId: null, plantedAtMs: null, wateredAtMs: null }, t0).stage).toBe('empty');
+
+    const dry = evaluatePlotState({ cropId: 'wheat', plantedAtMs: t0, wateredAtMs: null }, t0 + 60_000);
+    expect(dry.stage).toBe('planted_dry');
+
+    const withered = evaluatePlotState(
+      { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: null },
+      t0 + 7200 * 1000,
+    );
+    expect(withered.stage).toBe('withered');
+  });
+
+  it('evaluates watered growth, maturity, and post-maturity decay', () => {
+    const t0 = 1_700_000_000_000;
+    const wet = evaluatePlotState(
+      { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
+      t0 + 160_000,
+    );
+    expect(wet.stage).toBe('planted_wet');
+    expect(wet.progress).toBeCloseTo(0.5, 4);
+
+    const mature = evaluatePlotState(
+      { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
+      t0 + 10_000 + 300_000,
+    );
+    expect(mature.stage).toBe('mature');
+    expect(mature.progress).toBe(1);
+
+    const postMatureWither = evaluatePlotState(
+      { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
+      t0 + 10_000 + 300_000 + 43200 * 1000,
+    );
+    expect(postMatureWither.stage).toBe('withered');
+  });
+
+  it('calculates Shed storage usage separately from Woodpile/seeds and adds +15 Barn bonus', () => {
+    const used = calculateShedUsed(25, {
+      'seed:wheat': 99, // seeds do not consume Shed crop storage
+      'crop:wheat': 3,
+      'crop:pumpkin': 2, // 2 * 2 = 4 slots
+    });
+    expect(used).toBe(7); // 25 wood stored separately in Woodpile
+    expect(WOODPILE_CAPACITY).toBe(200);
+
+    expect(calculateShedCapacity(1, false)).toBe(SHED_UPGRADE_TIERS[0].capacity);
+    expect(calculateShedCapacity(1, true)).toBe(
+      SHED_UPGRADE_TIERS[0].capacity + BARN_REPAIR_CONFIG.shedBonusCapacity,
+    );
+  });
+
+  it('computes levels and next XP thresholds accurately', () => {
+    expect(levelForXp(0)).toBe(1);
+    expect(levelForXp(39)).toBe(1);
+    expect(levelForXp(40)).toBe(2);
+    expect(levelForXp(100)).toBe(3);
+    expect(nextLevelXpForLevel(1)).toBe(40);
+    expect(nextLevelXpForLevel(10)).toBeNull();
+    expect(Object.keys(CROP_CONFIGS) as CropId[]).toHaveLength(7);
+  });
+
+  it('splits seed inventory into stacks capped at 64 and computes average crop value', () => {
+    expect(MAX_SEED_STACK_SIZE).toBe(64);
+    const stacks = buildSeedStacks({
+      'seed:wheat': 70,
+      'seed:tomato': 64,
+      'seed:potato': 0,
+      'crop:wheat': 99,
+    });
+    expect(stacks).toEqual([
+      { cropId: 'wheat', quantity: 64, stackIndex: 0 },
+      { cropId: 'wheat', quantity: 6, stackIndex: 1 },
+      { cropId: 'tomato', quantity: 64, stackIndex: 0 },
+    ]);
+
+    const wheatAvg = getCropAverageMetrics('wheat');
+    expect(wheatAvg.avgYield).toBe(3);
+    expect(wheatAvg.avgBucks).toBe(12);
+    expect(wheatAvg.avgGold).toBeCloseTo(0.9, 4);
+  });
+
+  it('defines balanced crop-to-seed ratios within [1.0x, 1.35x] of Farm Bucks sell value', () => {
+    for (const crop of Object.values(CROP_CONFIGS)) {
+      const ratio = CROP_TO_SEED_RATIOS[crop.id];
+      expect(ratio).toBeDefined();
+      expect(ratio.cropsRequired).toBeGreaterThanOrEqual(1);
+      expect(ratio.seedsProduced).toBeGreaterThanOrEqual(1);
+
+      const seedValue = ratio.seedsProduced * crop.seedCostBucks;
+      const bucksValue = ratio.cropsRequired * crop.sellBucksPerUnit;
+      const multiplier = seedValue / bucksValue;
+      expect(multiplier).toBeGreaterThanOrEqual(1.0);
+      expect(multiplier).toBeLessThanOrEqual(1.35);
+    }
+
+    // 3 -> 2 batch math for carrot and corn
+    expect(getMaxSeedConversionBatches('carrot', 7)).toBe(2);
+    expect(calculateCropToSeedConversion('carrot', 2)).toEqual({
+      cropsConsumed: 6,
+      seedsProduced: 4,
+    });
+    expect(calculateCropToSeedConversion('wheat', 3)).toEqual({
+      cropsConsumed: 3,
+      seedsProduced: 3,
+    });
+  });
+
+  it('scales new dirt plot cost by existing plot count', () => {
+    expect(getDirtPlotCostBucks(3)).toBe(50);
+    expect(getDirtPlotCostBucks(4)).toBe(100);
+    expect(getDirtPlotCostBucks(5)).toBe(150);
+  });
+});

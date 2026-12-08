@@ -1,0 +1,1556 @@
+import {
+  CROP_CONFIGS,
+  FARM_ZONES,
+  SPRINKLER_CONFIG,
+  evaluatePlotState,
+  footprintsOverlap,
+  getDirtPlotCostBucks,
+  isPlacementInsideZone,
+  type CameraPresetId,
+  type CropId,
+  type DevPatchProfileRequest,
+  type GridRotation,
+  type HotbarToolId,
+  type PlacementRecord,
+  type ProfileSnapshot,
+  type ProfileSummary,
+  type TimeOfDay,
+  type UpdateAutoFarmRequest,
+  type VisualFilterSettings,
+} from '@valleyyield/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, apiClient } from './api/client.js';
+import {
+  DesktopSidebarAdSlot,
+  DesktopTopAdSlot,
+  MobileBottomAdSlot,
+} from './components/AdPlaceholders.js';
+import { AutoFarmModal } from './components/AutoFarmModal.js';
+import { BoatDockModal } from './components/BoatDockModal.js';
+import { DevProfileInspector } from './components/DevProfileInspector.js';
+import { EditModeBar } from './components/EditModeBar.js';
+import { FarmModal } from './components/FarmModal.js';
+import { FpsCounter } from './components/FpsCounter.js';
+import { GraphicsDrawer } from './components/GraphicsDrawer.js';
+import { Hotbar } from './components/Hotbar.js';
+import { MarketModal } from './components/MarketModal.js';
+import { OrderBoardModal } from './components/OrderBoardModal.js';
+import { PlotResourceModal } from './components/PlotResourceModal.js';
+import { SprinklerModal } from './components/SprinklerModal.js';
+import { TopBar } from './components/TopBar.js';
+import { ValleyMapPanel } from './components/ValleyMapPanel.js';
+import { WellMinigameModal } from './components/WellMinigameModal.js';
+import { WoodpileModal } from './components/WoodpileModal.js';
+import type { PerfStats } from './scene/PerformanceGuard.js';
+import { getInitialVisualSettings } from './scene/PostFxPipeline.js';
+import {
+  ValleySceneManager,
+  type EmptyPlotHoverInfo,
+  type LockedZoneClickInfo,
+} from './scene/ValleySceneManager.js';
+
+const PROFILE_STORAGE_KEY = 'valleyyield_profile_id';
+const PENDING_PLOT_ID = '__pending_plot__';
+const PENDING_SPRINKLER_ID = '__pending_sprinkler__';
+
+export function App() {
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const managerRef = useRef<ValleySceneManager | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [sceneReady, setSceneReady] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [devToolsEnabled, setDevToolsEnabled] = useState(false);
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
+  const [profile, setProfile] = useState<ProfileSnapshot | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [farmModalTab, setFarmModalTab] = useState<'shop' | 'shed' | 'barn' | null>(null);
+  const [devModalOpen, setDevModalOpen] = useState(false);
+  const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
+  const [wellModalOpen, setWellModalOpen] = useState(false);
+  const [marketModalOpen, setMarketModalOpen] = useState(false);
+  const [woodpileModalOpen, setWoodpileModalOpen] = useState(false);
+  const [autoFarmModalOpen, setAutoFarmModalOpen] = useState(false);
+  const [orderBoardOpen, setOrderBoardOpen] = useState(false);
+  const [boatDockOpen, setBoatDockOpen] = useState(false);
+  const [selectedSprinklerId, setSelectedSprinklerId] = useState<string | null>(null);
+  const pendingSprinklerWaterRef = useRef<number>(0);
+  const autoFarmRunningRef = useRef(false);
+  const autoFarmShedBlockedRef = useRef(false);
+  const [choppingTasks, setChoppingTasks] = useState<
+    Array<{ treeId: string; endsAtMs: number; totalMs: number }>
+  >([]);
+  const [chopNowMs, setChopNowMs] = useState(() => Date.now());
+  const choppingTasksRef = useRef(choppingTasks);
+  choppingTasksRef.current = choppingTasks;
+
+  const [editMode, setEditMode] = useState(false);
+  const [editCloseWarningOpen, setEditCloseWarningOpen] = useState(false);
+  const [draftPlacements, setDraftPlacements] = useState<PlacementRecord[]>([]);
+  const [selectedEditId, setSelectedEditId] = useState<string | null>(null);
+  const [hoverEmptyPlot, setHoverEmptyPlot] = useState<EmptyPlotHoverInfo | null>(null);
+  const [selectedLockedZone, setSelectedLockedZone] = useState<LockedZoneClickInfo | null>(null);
+
+  const [activeTool, setActiveTool] = useState<HotbarToolId>('wheat_seeds');
+  const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
+  const [rainstorm, setRainstorm] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
+  const [filters, setFilters] = useState<VisualFilterSettings>(() =>
+    getInitialVisualSettings(typeof window !== 'undefined' ? window.innerWidth : 1280),
+  );
+
+  const profileRef = useRef<ProfileSnapshot | null>(null);
+  profileRef.current = profile;
+  const draftPlacementsRef = useRef<PlacementRecord[]>([]);
+  draftPlacementsRef.current = draftPlacements;
+  const serverClockOffsetRef = useRef<number>(0);
+
+  useEffect(() => {
+    autoFarmShedBlockedRef.current = false;
+  }, [profile?.shedUsed, profile?.shedCapacity, profile?.autoHarvest]);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 2200);
+  }, []);
+
+  const syncWorldToSnapshot = useCallback((snap: ProfileSnapshot) => {
+    const mgr = managerRef.current;
+    if (!mgr) return;
+    mgr.syncPlacements(snap.placements, snap.unlockedZones);
+    mgr.setSprinklersState(snap.sprinklers);
+    for (const pl of snap.plots) {
+      mgr.setPlotStage(pl.plotId, pl.stage, pl.cropId);
+    }
+    for (const tree of snap.forestTrees) {
+      mgr.setForestTreeStanding(tree.treeId, tree.isStanding);
+    }
+    mgr.setBarnRepaired(snap.barnRepaired);
+
+    const activeOrder = snap.truckOrders.find((o) => o.status === 'loading');
+    let truckRatio = 0;
+    if (activeOrder) {
+      const req = activeOrder.items.reduce((sum, it) => sum + it.requiredQty, 0);
+      const del = activeOrder.items.reduce((sum, it) => sum + it.deliveredQty, 0);
+      truckRatio = req > 0 ? del / req : 0;
+    }
+    const boatFilled = snap.boatContract.crates.filter((c) => c.filled).length;
+    mgr.syncDeliveryState(
+      truckRatio,
+      snap.boatContract.status,
+      boatFilled,
+      snap.boatContract.crates.length,
+    );
+  }, []);
+
+  const applySnapshot = useCallback(
+    (snap: ProfileSnapshot) => {
+      serverClockOffsetRef.current = snap.serverTimeMs - Date.now();
+      setProfile(snap);
+      localStorage.setItem(PROFILE_STORAGE_KEY, snap.id);
+      syncWorldToSnapshot(snap);
+    },
+    [syncWorldToSnapshot],
+  );
+
+  const refreshProfile = useCallback(
+    async (profileId: string) => {
+      const [{ profile: snap }, { profiles: list }] = await Promise.all([
+        apiClient.getProfile(profileId),
+        apiClient.listProfiles(),
+      ]);
+      setProfiles(list);
+      applySnapshot(snap);
+    },
+    [applySnapshot],
+  );
+
+  const runAction = useCallback(
+    async (fn: () => Promise<void>) => {
+      setBusy(true);
+      try {
+        await fn();
+      } catch (err) {
+        if (err instanceof ApiError) {
+          showToast(err.message);
+        } else {
+          showToast('Server request failed');
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [showToast],
+  );
+
+  // Initial load from SQLite server
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [health, listRes] = await Promise.all([
+          apiClient.health(),
+          apiClient.listProfiles(),
+        ]);
+        if (cancelled) return;
+        setDevToolsEnabled(health.devToolsEnabled);
+        setProfiles(listRes.profiles);
+        const savedId = localStorage.getItem(PROFILE_STORAGE_KEY);
+        const target =
+          listRes.profiles.find((p) => p.id === savedId) ?? listRes.profiles[0];
+        if (target) {
+          const { profile: snap } = await apiClient.getProfile(target.id);
+          if (!cancelled) applySnapshot(snap);
+        }
+      } catch {
+        if (!cancelled) showToast('Failed to connect to ValleyYield server');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applySnapshot, showToast]);
+
+  const triggerAutoFarm = useCallback(
+    async (profileId: string) => {
+      if (autoFarmRunningRef.current) return;
+      autoFarmRunningRef.current = true;
+      try {
+        const res = await apiClient.runAutoFarm(profileId);
+        applySnapshot(res.profile);
+        autoFarmShedBlockedRef.current = res.shedFull;
+        if (res.harvestedCount > 0) {
+          const first = res.harvestedDetails[0];
+          if (first) {
+            managerRef.current?.performFarmerAction(
+              first.plotId,
+              first.replantedCropId ? 'plant' : 'harvest',
+              false,
+            );
+          }
+          const parts = [`Auto-harvested ${res.harvestedCount} plot(s)`];
+          if (res.plantedCount > 0) {
+            parts.push(`planted ${res.plantedCount} (dry)`);
+          } else if (res.outOfSeeds) {
+            parts.push('out of seeds for replant');
+          }
+          if (res.shedFull) {
+            parts.push('shed full on remaining');
+          }
+          showToast(parts.join(' • '));
+        } else if (res.shedFull) {
+          showToast('Auto-harvest paused: Shed is full!');
+        }
+      } catch {
+        // Ignore transient background auto-farm errors; next tick or manual action will retry
+      } finally {
+        autoFarmRunningRef.current = false;
+      }
+    },
+    [applySnapshot, showToast],
+  );
+
+  // 1s client display tick to detect crop maturity / decay / tree respawn transitions and re-sync from server
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+      let changed = false;
+      let hasMaturePlot = false;
+
+      for (const pl of snap.plots) {
+        const next = evaluatePlotState(
+          { cropId: pl.cropId, plantedAtMs: pl.plantedAtMs, wateredAtMs: pl.wateredAtMs },
+          estimatedServerNow,
+        );
+        if (next.stage === 'mature') {
+          hasMaturePlot = true;
+        }
+        if (next.stage !== pl.stage) {
+          changed = true;
+        }
+      }
+
+      if (snap.autoHarvest && hasMaturePlot && !autoFarmShedBlockedRef.current) {
+        void triggerAutoFarm(snap.id);
+        return;
+      }
+
+      if (!changed) {
+        for (const t of snap.forestTrees) {
+          if (!t.isStanding && t.respawnAtMs !== null && estimatedServerNow >= t.respawnAtMs) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      if (!changed) {
+        if (
+          snap.boatContract.status === 'away' &&
+          snap.boatContract.nextArrivalAtMs !== null &&
+          estimatedServerNow >= snap.boatContract.nextArrivalAtMs
+        ) {
+          changed = true;
+        } else if (
+          snap.boatContract.status === 'docked' &&
+          estimatedServerNow >= snap.boatContract.expiresAtMs &&
+          !snap.boatContract.crates.some((c) => c.deliveredQty > 0)
+        ) {
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        void refreshProfile(snap.id);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [refreshProfile, triggerAutoFarm]);
+
+  const handleStarterPlotClick = useCallback((plotId: string) => {
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setWellModalOpen(false);
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setSelectedSprinklerId(null);
+    setSelectedPlotId(plotId);
+  }, []);
+
+  const handleSprinklerClick = useCallback((sprinklerId: string) => {
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setSelectedSprinklerId(sprinklerId);
+  }, []);
+
+  const handleWellClick = useCallback(() => {
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setSelectedPlotId(null);
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setWellModalOpen(true);
+  }, []);
+
+  const handleEditSelectPlacement = useCallback(
+    (placementId: string | null) => {
+      if (!placementId) {
+        setSelectedEditId(null);
+        return;
+      }
+      const found = draftPlacementsRef.current.find((p) => p.id === placementId);
+      if (found && !found.movable) {
+        showToast('This landmark cannot be moved');
+        return;
+      }
+      setSelectedEditId(placementId);
+    },
+    [showToast],
+  );
+
+  const handleEditMovePlacement = useCallback(
+    (placementId: string, gridX: number, gridZ: number) => {
+      if (placementId === PENDING_SPRINKLER_ID) {
+        const snap = profileRef.current;
+        if (!snap) return;
+        const initWater = pendingSprinklerWaterRef.current;
+        void runAction(async () => {
+          const res = await apiClient.buySprinkler(snap.id, gridX, gridZ, initWater);
+          pendingSprinklerWaterRef.current = 0;
+          applySnapshot(res.profile);
+          setDraftPlacements(res.profile.placements.map((p) => ({ ...p })));
+          setSelectedEditId(null);
+          showToast(
+            initWater > 0
+              ? `Bought & placed Sprinkler (-${res.costBucks} B, -${initWater} W)!`
+              : `Bought & placed Sprinkler (-${res.costBucks} B)!`,
+          );
+        });
+        return;
+      }
+      if (placementId === PENDING_PLOT_ID) {
+        const snap = profileRef.current;
+        if (!snap) return;
+        void runAction(async () => {
+          const res = await apiClient.buyPlot(snap.id, gridX, gridZ);
+          applySnapshot(res.profile);
+          setDraftPlacements(res.profile.placements.map((p) => ({ ...p })));
+          setSelectedEditId(null);
+          showToast(`Bought & placed new plot (-${res.costBucks} B)!`);
+        });
+        return;
+      }
+      setDraftPlacements((prev) =>
+        prev.map((p) => (p.id === placementId ? { ...p, gridX, gridZ } : p)),
+      );
+    },
+    [applySnapshot, runAction, showToast],
+  );
+
+  const handleForestTreeClick = useCallback(
+    (treeId: string) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      if (choppingTasksRef.current.some((t) => t.treeId === treeId)) {
+        showToast('Already chopping this tree!');
+        return;
+      }
+      const totalMs = 60_000;
+      const now = Date.now();
+      setChopNowMs(now);
+      setChoppingTasks((prev) => [...prev, { treeId, endsAtMs: now + totalMs, totalMs }]);
+      showToast('Chopping tree... (60s)');
+    },
+    [showToast],
+  );
+
+  // Parallel 1-minute tree chopping timers
+  useEffect(() => {
+    if (choppingTasks.length === 0) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setChopNowMs(now);
+      const current = choppingTasksRef.current;
+      const finished = current.filter((t) => now >= t.endsAtMs);
+      if (finished.length === 0) return;
+
+      const finishedIds = new Set(finished.map((t) => t.treeId));
+      setChoppingTasks((prev) => prev.filter((t) => !finishedIds.has(t.treeId)));
+
+      const snap = profileRef.current;
+      for (const task of finished) {
+        if (!snap) {
+          managerRef.current?.releaseFarmerAction(task.treeId);
+          continue;
+        }
+        void runAction(async () => {
+          const res = await apiClient.chopTree(snap.id, task.treeId);
+          applySnapshot(res.profile);
+          managerRef.current?.releaseFarmerAction(task.treeId);
+          showToast(`Chopped +${res.woodGained} Wood! (+8 XP, respawns in 15m)`);
+        });
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [applySnapshot, choppingTasks.length, runAction, showToast]);
+
+  // Release farmer back to random patrol once all task windows & chopping are closed
+  useEffect(() => {
+    if (
+      !selectedPlotId &&
+      !wellModalOpen &&
+      !marketModalOpen &&
+      !woodpileModalOpen &&
+      !orderBoardOpen &&
+      !boatDockOpen &&
+      !farmModalTab &&
+      choppingTasks.length === 0
+    ) {
+      managerRef.current?.releaseFarmerAction();
+    }
+  }, [
+    boatDockOpen,
+    choppingTasks.length,
+    farmModalTab,
+    marketModalOpen,
+    orderBoardOpen,
+    selectedPlotId,
+    wellModalOpen,
+    woodpileModalOpen,
+  ]);
+
+  const handleOpenBarn = useCallback(() => {
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setFarmModalTab('barn');
+    managerRef.current?.performFarmerAction('brokenBarn', 'open', true);
+  }, []);
+  const handleOpenShed = useCallback(() => {
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setFarmModalTab('shed');
+    managerRef.current?.performFarmerAction('shed', 'open', true);
+  }, []);
+  const handleOpenMarket = useCallback(() => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setMarketModalOpen(true);
+    managerRef.current?.performFarmerAction('market', 'market', true);
+  }, []);
+  const handleOpenWoodpile = useCallback(() => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setMarketModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(false);
+    setWoodpileModalOpen(true);
+    managerRef.current?.performFarmerAction('woodpile', 'open', true);
+  }, []);
+  const handleOpenOrderBoard = useCallback((target: 'orderBoard' | 'deliveryTruck' = 'orderBoard') => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setBoatDockOpen(false);
+    setOrderBoardOpen(true);
+    managerRef.current?.performFarmerAction(target, 'open', true);
+  }, []);
+  const handleOpenBoatDock = useCallback(() => {
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setMarketModalOpen(false);
+    setWoodpileModalOpen(false);
+    setAutoFarmModalOpen(false);
+    setOrderBoardOpen(false);
+    setBoatDockOpen(true);
+    managerRef.current?.performFarmerAction('cargoBoat', 'open', true);
+  }, []);
+
+  const handleConvertCropToSeeds = useCallback(
+    (cropId: CropId, batches: number) => {
+      const snap = profileRef.current;
+      if (!snap) return;
+      void runAction(async () => {
+        const res = await apiClient.convertCropToSeeds(snap.id, cropId, batches);
+        applySnapshot(res.profile);
+        managerRef.current?.performFarmerAction('shed', 'open', true);
+        showToast(
+          `Converted ${res.cropsConsumed} ${CROP_CONFIGS[cropId].name} → +${res.seedsProduced} Seeds!`,
+        );
+      });
+    },
+    [applySnapshot, runAction, showToast],
+  );
+
+  // Three.js scene mount & disposal
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    const initial = getInitialVisualSettings(window.innerWidth);
+    setFilters(initial);
+
+    const manager = new ValleySceneManager(host, initial, {
+      onReady: () => {
+        window.setTimeout(() => {
+          setSceneReady(true);
+          if (profileRef.current) {
+            syncWorldToSnapshot(profileRef.current);
+          }
+        }, 250);
+      },
+      onToast: showToast,
+      onStarterPlotClick: handleStarterPlotClick,
+      onWellClick: handleWellClick,
+      onForestTreeClick: handleForestTreeClick,
+      onBarnClick: handleOpenBarn,
+      onShedClick: handleOpenShed,
+      onWoodpileClick: handleOpenWoodpile,
+      onMarketClick: handleOpenMarket,
+      onOrderBoardClick: () => handleOpenOrderBoard('orderBoard'),
+      onDeliveryTruckClick: () => handleOpenOrderBoard('deliveryTruck'),
+      onCargoBoatClick: handleOpenBoatDock,
+      onSprinklerClick: handleSprinklerClick,
+      onEditSelectPlacement: handleEditSelectPlacement,
+      onEditMovePlacement: handleEditMovePlacement,
+      onHoverEmptyPlot: setHoverEmptyPlot,
+      onLockedZoneClick: setSelectedLockedZone,
+      onPresetChanged: setActivePreset,
+      onPerfStats: setPerfStats,
+    });
+    managerRef.current = manager;
+
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      manager.dispose();
+      managerRef.current = null;
+    };
+  }, [
+    handleEditMovePlacement,
+    handleEditSelectPlacement,
+    handleForestTreeClick,
+    handleOpenBarn,
+    handleOpenBoatDock,
+    handleOpenMarket,
+    handleOpenOrderBoard,
+    handleOpenShed,
+    handleOpenWoodpile,
+    handleSprinklerClick,
+    handleStarterPlotClick,
+    handleWellClick,
+    showToast,
+    syncWorldToSnapshot,
+  ]);
+
+  // Re-sync 3D world whenever profile loads after scene is ready
+  useEffect(() => {
+    if (sceneReady && profile && !editMode) {
+      syncWorldToSnapshot(profile);
+    }
+  }, [editMode, profile, sceneReady, syncWorldToSnapshot]);
+
+  // Keep 3D Edit Mode grid, selection box, and placements synced
+  useEffect(() => {
+    const mgr = managerRef.current;
+    if (!mgr || !profile) return;
+    if (editMode) {
+      mgr.setEditMode(true, draftPlacements, profile.unlockedZones, selectedEditId);
+    } else {
+      mgr.setEditMode(false, profile.placements, profile.unlockedZones, null);
+    }
+  }, [draftPlacements, editMode, profile, selectedEditId]);
+
+  const hasEditChanges = useMemo(() => {
+    if (!profile || !editMode) return false;
+    return draftPlacements.some((d) => {
+      if (d.id === PENDING_PLOT_ID || d.id === PENDING_SPRINKLER_ID) return false;
+      const orig = profile.placements.find((o) => o.id === d.id);
+      return !orig || orig.gridX !== d.gridX || orig.gridZ !== d.gridZ || orig.rotation !== d.rotation;
+    });
+  }, [draftPlacements, editMode, profile]);
+
+  const handleSaveLayout = useCallback(() => {
+    const snap = profileRef.current;
+    if (!snap) return;
+    void runAction(async () => {
+      const updates = draftPlacements
+        .filter((p) => p.movable && p.id !== PENDING_PLOT_ID && p.id !== PENDING_SPRINKLER_ID)
+        .map((p) => ({
+          id: p.id,
+          gridX: p.gridX,
+          gridZ: p.gridZ,
+          rotation: p.rotation,
+        }));
+      const res = await apiClient.saveLayout(snap.id, updates);
+      setEditMode(false);
+      setEditCloseWarningOpen(false);
+      setSelectedEditId(null);
+      applySnapshot(res.profile);
+      showToast('Saved farm layout to SQLite!');
+    });
+  }, [applySnapshot, draftPlacements, runAction, showToast]);
+
+  const handleDiscardEditMode = useCallback(() => {
+    const snap = profileRef.current;
+    setEditMode(false);
+    setEditCloseWarningOpen(false);
+    setSelectedEditId(null);
+    if (snap) {
+      setDraftPlacements(snap.placements);
+    }
+    showToast('Discarded Edit Mode changes');
+  }, [showToast]);
+
+  const handleRequestCloseEditMode = useCallback(() => {
+    if (hasEditChanges) {
+      setEditCloseWarningOpen(true);
+      return;
+    }
+    const snap = profileRef.current;
+    setEditMode(false);
+    setEditCloseWarningOpen(false);
+    setSelectedEditId(null);
+    if (snap) {
+      setDraftPlacements(snap.placements);
+    }
+  }, [hasEditChanges]);
+
+  const handleToggleEditMode = () => {
+    if (!profile) return;
+    if (editMode) {
+      handleRequestCloseEditMode();
+      return;
+    }
+    setFarmModalTab(null);
+    setDevModalOpen(false);
+    setSelectedPlotId(null);
+    setWellModalOpen(false);
+    setEditCloseWarningOpen(false);
+    setDraftPlacements(profile.placements.map((p) => ({ ...p })));
+    setSelectedEditId(null);
+    setEditMode(true);
+    showToast('Edit Mode ON: Click a plot or shed to pick it up');
+  };
+
+  const handleRotateSelected = useCallback(() => {
+    if (!selectedEditId) return;
+    setDraftPlacements((prev) => {
+      const target = prev.find((p) => p.id === selectedEditId);
+      if (!target) return prev;
+      const nextRot = ((target.rotation + 90) % 360) as GridRotation;
+      const rotated: PlacementRecord = { ...target, rotation: nextRot };
+      const overlaps = prev.some(
+        (other) => other.id !== rotated.id && footprintsOverlap(rotated, other),
+      );
+      if (overlaps) {
+        showToast('Cannot rotate here — overlaps neighbor');
+        return prev;
+      }
+      return prev.map((p) => (p.id === selectedEditId ? rotated : p));
+    });
+  }, [selectedEditId, showToast]);
+
+  useEffect(() => {
+    if (!editMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'r') {
+        handleRotateSelected();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editMode, handleRotateSelected]);
+
+  const selectedEditPlacement = useMemo(
+    () => draftPlacements.find((p) => p.id === selectedEditId) ?? null,
+    [draftPlacements, selectedEditId],
+  );
+
+  const selectedPlot = useMemo(
+    () => (profile && selectedPlotId ? profile.plots.find((p) => p.plotId === selectedPlotId) ?? null : null),
+    [profile, selectedPlotId],
+  );
+
+  const selectedSprinkler = useMemo(
+    () =>
+      profile && selectedSprinklerId
+        ? profile.sprinklers.find((s) => s.sprinklerId === selectedSprinklerId) ?? null
+        : null,
+    [profile, selectedSprinklerId],
+  );
+
+  const nextPlotCost = useMemo(
+    () => (profile ? getDirtPlotCostBucks(profile.plots.length) : 50),
+    [profile],
+  );
+
+  const handleBuyPlot = useCallback(
+    (preferredGridX?: number, preferredGridZ?: number) => {
+      const snap = profileRef.current;
+      if (!snap || busy) return;
+      const cost = getDirtPlotCostBucks(snap.plots.length);
+      if (snap.farmBucks < cost) {
+        showToast(`Need ${cost} Farm Bucks to buy a new plot`);
+        return;
+      }
+
+      const basePlacements = editMode
+        ? draftPlacementsRef.current.filter((p) => p.id !== PENDING_PLOT_ID)
+        : snap.placements;
+
+      const makeCandidate = (gx: number, gz: number): PlacementRecord | null => {
+        const cand: PlacementRecord = {
+          id: PENDING_PLOT_ID,
+          kind: 'dirt_plot',
+          gridX: gx,
+          gridZ: gz,
+          footprintW: 2,
+          footprintD: 2,
+          rotation: 0,
+          movable: true,
+        };
+        const zone = snap.unlockedZones
+          .map((zid) => FARM_ZONES[zid])
+          .find((z) => z && isPlacementInsideZone(cand, z));
+        if (!zone) return null;
+        if (basePlacements.some((other) => footprintsOverlap(cand, other))) return null;
+        return { ...cand, zoneId: zone.id };
+      };
+
+      let pending: PlacementRecord | null = null;
+      if (preferredGridX !== undefined && preferredGridZ !== undefined) {
+        pending = makeCandidate(preferredGridX, preferredGridZ);
+      }
+      if (!pending) {
+        outer: for (const zid of snap.unlockedZones) {
+          const z = FARM_ZONES[zid];
+          if (!z) continue;
+          for (let gz = z.minZ; gz <= z.maxZ - 1; gz++) {
+            for (let gx = z.minX; gx <= z.maxX - 1; gx++) {
+              const found = makeCandidate(gx, gz);
+              if (found) {
+                pending = found;
+                break outer;
+              }
+            }
+          }
+        }
+      }
+
+      if (!pending) {
+        showToast('No empty 2×2 plot space available in unlocked zones');
+        return;
+      }
+
+      setHoverEmptyPlot(null);
+      setFarmModalTab(null);
+      setDevModalOpen(false);
+      setSelectedPlotId(null);
+      setWellModalOpen(false);
+      setMarketModalOpen(false);
+      setWoodpileModalOpen(false);
+      setDraftPlacements([...basePlacements.map((p) => ({ ...p })), pending]);
+      setSelectedEditId(PENDING_PLOT_ID);
+      setEditMode(true);
+      if (preferredGridX === undefined || preferredGridZ === undefined) {
+        setActivePreset('plots');
+        managerRef.current?.goToPreset('plots');
+      }
+      showToast(`New plot in hand (${cost} B) — click a green tile to place & buy!`);
+    },
+    [busy, editMode, showToast],
+  );
+
+  const handleBuySprinkler = useCallback(
+    (initialWater: number) => {
+      const snap = profileRef.current;
+      if (!snap || busy) return;
+      const cost = SPRINKLER_CONFIG.costBucks;
+      if (snap.farmBucks < cost) {
+        showToast(`Need ${cost} Farm Bucks to buy a Sprinkler`);
+        return;
+      }
+      if (initialWater > snap.water + 1e-9) {
+        showToast(`Need ${initialWater} Water to pre-fill sprinkler`);
+        return;
+      }
+
+      const basePlacements = editMode
+        ? draftPlacementsRef.current.filter(
+            (p) => p.id !== PENDING_PLOT_ID && p.id !== PENDING_SPRINKLER_ID,
+          )
+        : snap.placements;
+
+      let pending: PlacementRecord | null = null;
+      outer: for (const zid of snap.unlockedZones) {
+        const z = FARM_ZONES[zid];
+        if (!z) continue;
+        for (let gz = z.minZ; gz <= z.maxZ; gz++) {
+          for (let gx = z.minX; gx <= z.maxX; gx++) {
+            const cand: PlacementRecord = {
+              id: PENDING_SPRINKLER_ID,
+              kind: 'sprinkler',
+              gridX: gx,
+              gridZ: gz,
+              footprintW: SPRINKLER_CONFIG.footprintW,
+              footprintD: SPRINKLER_CONFIG.footprintD,
+              rotation: 0,
+              zoneId: zid,
+              movable: true,
+            };
+            if (
+              isPlacementInsideZone(cand, z) &&
+              !basePlacements.some((o) => footprintsOverlap(cand, o))
+            ) {
+              pending = cand;
+              break outer;
+            }
+          }
+        }
+      }
+
+      if (!pending) {
+        showToast('No empty 1×1 space available in unlocked zones');
+        return;
+      }
+
+      pendingSprinklerWaterRef.current = Math.max(0, initialWater);
+      setHoverEmptyPlot(null);
+      setFarmModalTab(null);
+      setDevModalOpen(false);
+      setSelectedPlotId(null);
+      setSelectedSprinklerId(null);
+      setWellModalOpen(false);
+      setMarketModalOpen(false);
+      setWoodpileModalOpen(false);
+      setAutoFarmModalOpen(false);
+      setDraftPlacements([...basePlacements.map((p) => ({ ...p })), pending]);
+      setSelectedEditId(PENDING_SPRINKLER_ID);
+      setEditMode(true);
+      setActivePreset('plots');
+      managerRef.current?.goToPreset('plots');
+      showToast(`Sprinkler in hand (${cost} B) — blue tiles show watered area!`);
+    },
+    [busy, editMode, showToast],
+  );
+
+  const handleToggleFilter = (key: keyof VisualFilterSettings) => {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      managerRef.current?.setFilterSettings(next);
+      return next;
+    });
+  };
+
+  const handleChangeTimeOfDay = (mode: TimeOfDay) => {
+    setTimeOfDay(mode);
+    managerRef.current?.setTimeOfDay(mode, rainstorm);
+  };
+
+  const handleToggleRainstorm = () => {
+    setRainstorm((prev) => {
+      const next = !prev;
+      managerRef.current?.setTimeOfDay(timeOfDay, next);
+      showToast(next ? 'Rainstorm Preview ON (20× growth speed only)' : 'Rainstorm Preview OFF');
+      return next;
+    });
+  };
+
+  const handleTogglePlay = () => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      managerRef.current?.setPlaying(next);
+      return next;
+    });
+  };
+
+  const handleSelectPreset = (preset: CameraPresetId) => {
+    setActivePreset(preset);
+    managerRef.current?.goToPreset(preset);
+  };
+
+  const handleSelectTool = (tool: HotbarToolId, label: string) => {
+    setActiveTool(tool);
+    showToast(`Equipped: ${label}`);
+  };
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#141926]">
+      <DesktopTopAdSlot />
+
+      <div className="flex-1 min-h-0 flex lg:gap-5 lg:p-5">
+        {/* Game Viewport Container: ALL HUD & Modal overlays live strictly inside this box */}
+        <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden lg:rounded-xl lg:border-2 lg:border-[#3d210f]">
+          <div ref={canvasHostRef} className="absolute inset-0 w-full h-full" />
+          <FpsCounter stats={perfStats} />
+
+          {(!sceneReady || !profile) && (
+            <div className="absolute inset-0 z-50 bg-[#18120e] flex flex-col items-center justify-center gap-3 px-4 text-center">
+              <div className="pixel-font text-[#ffe3a3] text-sm sm:text-base tracking-wider">
+                LOADING VALLEYYIELD PROFILE...
+              </div>
+              <div className="w-[220px] h-3 bg-[#24150d] border-2 border-[#8a562c] rounded-md overflow-hidden">
+                <div className="loader-fill" />
+              </div>
+              <div className="text-xs text-[#bfa482]">
+                Syncing SQLite state, homestead plots &amp; 2.5D sticker farmer
+              </div>
+            </div>
+          )}
+
+          {toast && (
+            <div
+              data-testid="game-toast"
+              className={`pixel-font pointer-events-none absolute ${editMode ? 'top-24' : 'top-16'} left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-lg bg-[#291910]/95 border-2 border-[#e0a24a] text-[#ffebc2] text-[10px] sm:text-xs shadow-xl text-center max-w-[90%]`}
+            >
+              {toast}
+            </div>
+          )}
+
+          {profile &&
+            !editMode &&
+            selectedLockedZone &&
+            !profile.unlockedZones.includes(selectedLockedZone.zoneId) &&
+            !selectedPlotId &&
+            !wellModalOpen &&
+            !farmModalTab &&
+            !marketModalOpen &&
+            !woodpileModalOpen &&
+            !devModalOpen && (() => {
+              const zone = FARM_ZONES[selectedLockedZone.zoneId];
+              const canUnlock =
+                profile.level >= zone.unlockLevel &&
+                profile.farmBucks >= zone.unlockBucks &&
+                profile.wood >= zone.unlockWood;
+              return (
+                <div
+                  data-testid="unlock-zone-popup"
+                  className="pointer-events-auto absolute z-30 -translate-x-1/2 -translate-y-1/2"
+                  style={{
+                    left: `${selectedLockedZone.screenX}px`,
+                    top: `${selectedLockedZone.screenY}px`,
+                  }}
+                >
+                  <button
+                    type="button"
+                    data-testid="unlock-zone-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      void runAction(async () => {
+                        const res = await apiClient.unlockZone(profile.id, zone.id);
+                        setSelectedLockedZone(null);
+                        applySnapshot(res.profile);
+                        showToast(`Unlocked ${zone.label}!`);
+                      });
+                    }}
+                    className="wood-panel px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl hover:brightness-110 active:scale-95 transition-transform cursor-pointer border-2 border-[#ffd54f]"
+                  >
+                    <span className="pixel-font text-[10px] sm:text-[11px] font-bold text-[#3d210f]">
+                      🔓 Buy {zone.label}
+                    </span>
+                    <span
+                      className={`pixel-font text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+                        canUnlock
+                          ? 'bg-[#2f7d22] text-[#f2ffe8]'
+                          : 'bg-[#8c1d18] text-[#ffe4e0]'
+                      }`}
+                    >
+                      LV {zone.unlockLevel} • {zone.unlockBucks} B • {zone.unlockWood} 🪵
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+
+          {profile &&
+            editMode &&
+            !selectedEditId &&
+            hoverEmptyPlot &&
+            !selectedPlotId &&
+            !wellModalOpen &&
+            !farmModalTab &&
+            !marketModalOpen &&
+            !woodpileModalOpen &&
+            !devModalOpen && (
+              <div
+                data-testid="buy-plot-hover-container"
+                className="pointer-events-auto absolute z-30 -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: `${hoverEmptyPlot.screenX}px`,
+                  top: `${hoverEmptyPlot.screenY}px`,
+                }}
+              >
+                <button
+                  type="button"
+                  data-testid="buy-plot-hover-btn"
+                  disabled={busy}
+                  onClick={() => handleBuyPlot(hoverEmptyPlot.gridX, hoverEmptyPlot.gridZ)}
+                  className="wood-panel px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl hover:brightness-110 active:scale-95 transition-transform cursor-pointer border-2 border-[#ffd54f]"
+                >
+                  <span className="pixel-font text-[10px] sm:text-[11px] font-bold text-[#3d210f]">
+                    🌱 Buy Plot
+                  </span>
+                  <span
+                    className={`pixel-font text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+                      profile.farmBucks >= nextPlotCost
+                        ? 'bg-[#2f7d22] text-[#f2ffe8]'
+                        : 'bg-[#8c1d18] text-[#ffe4e0]'
+                    }`}
+                  >
+                    {nextPlotCost} B
+                  </span>
+                </button>
+              </div>
+            )}
+
+          {profile && filters.hud && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              <ValleyMapPanel
+                activePreset={activePreset}
+                onSelectPreset={handleSelectPreset}
+              />
+              <TopBar
+                profile={profile}
+                timeOfDay={timeOfDay}
+                rainstorm={rainstorm}
+                devToolsEnabled={devToolsEnabled}
+                editMode={editMode}
+                onOpenFarmModal={(tab) => {
+                  setMarketModalOpen(false);
+                  setWoodpileModalOpen(false);
+                  setAutoFarmModalOpen(false);
+                  setOrderBoardOpen(false);
+                  setBoatDockOpen(false);
+                  setFarmModalTab(tab);
+                }}
+                onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
+                onOpenBoatDock={handleOpenBoatDock}
+                onOpenAutoFarm={() => {
+                  setSelectedPlotId(null);
+                  setWellModalOpen(false);
+                  setFarmModalTab(null);
+                  setDevModalOpen(false);
+                  setMarketModalOpen(false);
+                  setWoodpileModalOpen(false);
+                  setOrderBoardOpen(false);
+                  setBoatDockOpen(false);
+                  setAutoFarmModalOpen(true);
+                }}
+                onOpenWoodpile={handleOpenWoodpile}
+                onOpenDevModal={() => {
+                  setMarketModalOpen(false);
+                  setWoodpileModalOpen(false);
+                  setAutoFarmModalOpen(false);
+                  setOrderBoardOpen(false);
+                  setBoatDockOpen(false);
+                  setDevModalOpen(true);
+                }}
+                onToggleEditMode={handleToggleEditMode}
+              />
+              {!editMode && (
+                <Hotbar
+                  activeTool={activeTool}
+                  inventory={profile.inventory}
+                  onSelectTool={handleSelectTool}
+                  onOpenShed={handleOpenShed}
+                />
+              )}
+            </div>
+          )}
+
+          {profile && editMode && (
+            <EditModeBar
+              selectedPlacement={selectedEditPlacement}
+              pendingPlotCost={nextPlotCost}
+              hasChanges={hasEditChanges}
+              busy={busy}
+              onRotate={handleRotateSelected}
+              onSave={handleSaveLayout}
+              onCancel={handleRequestCloseEditMode}
+            />
+          )}
+
+          {profile && editMode && editCloseWarningOpen && (
+            <div
+              data-testid="edit-unsaved-warning"
+              className="pointer-events-auto absolute inset-0 z-40 bg-black/55 flex items-center justify-center p-3"
+            >
+              <div className="wood-panel w-full max-w-[380px] flex flex-col p-3.5 gap-3 text-[#3d210f]">
+                <div className="pixel-font text-xs sm:text-sm font-bold text-[#991b1b]">
+                  ⚠️ UNSAVED LAYOUT CHANGES
+                </div>
+                <div className="wood-inner p-2.5 text-xs text-[#4a2610] leading-relaxed">
+                  You made changes in Edit Mode that have not been saved yet. Do you want to save
+                  before closing, or discard your edits?
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="edit-warning-keep-btn"
+                    disabled={busy}
+                    onClick={() => setEditCloseWarningOpen(false)}
+                    className="zone-chip pixel-font px-2.5 py-1.5 font-bold"
+                  >
+                    Keep Editing
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="edit-warning-discard-btn"
+                    disabled={busy}
+                    onClick={handleDiscardEditMode}
+                    className="zone-chip pixel-font px-2.5 py-1.5 font-bold text-[#991b1b]"
+                  >
+                    ✕ Discard & Close
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="edit-warning-save-btn"
+                    disabled={busy}
+                    onClick={handleSaveLayout}
+                    className="zone-chip active pixel-font px-2.5 py-1.5 font-bold"
+                  >
+                    ✓ Save & Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <GraphicsDrawer
+            filters={filters}
+            timeOfDay={timeOfDay}
+            rainstorm={rainstorm}
+            isPlaying={isPlaying}
+            activePreset={activePreset}
+            onToggleFilter={handleToggleFilter}
+            onChangeTimeOfDay={handleChangeTimeOfDay}
+            onToggleRainstorm={handleToggleRainstorm}
+            onTogglePlay={handleTogglePlay}
+            onSelectPreset={handleSelectPreset}
+          />
+
+          {profile && selectedPlot && (
+            <PlotResourceModal
+              profile={profile}
+              plot={selectedPlot}
+              busy={busy}
+              onClose={() => setSelectedPlotId(null)}
+              onPlant={(plotId, cropId) => {
+                void runAction(async () => {
+                  const res = await apiClient.plantCrop(profile.id, plotId, cropId);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction(plotId, 'plant', true);
+                  showToast(`Planted ${CROP_CONFIGS[cropId].name}! Water within 2h.`);
+                });
+              }}
+              onWater={(plotId) => {
+                void runAction(async () => {
+                  const res = await apiClient.waterPlot(profile.id, plotId);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction(plotId, 'water', true);
+                  showToast('Plot watered! Crop is growing.');
+                });
+              }}
+              onHarvest={(plotId) => {
+                void runAction(async () => {
+                  const res = await apiClient.harvestPlot(profile.id, plotId);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction(plotId, 'harvest', true);
+                  showToast(
+                    `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
+                  );
+                });
+              }}
+              onCompost={(plotId) => {
+                void runAction(async () => {
+                  const res = await apiClient.compostPlot(profile.id, plotId);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction(plotId, 'compost', true);
+                  showToast('Composted withered crop (+2 B, +1 Wheat Seed, 0 HG)');
+                });
+              }}
+              onOpenSeedShop={() => {
+                setSelectedPlotId(null);
+                setFarmModalTab('shop');
+              }}
+            />
+          )}
+
+          {profile && selectedSprinkler && (
+            <SprinklerModal
+              profile={profile}
+              sprinkler={selectedSprinkler}
+              busy={busy}
+              onClose={() => setSelectedSprinklerId(null)}
+              onFill={(sprinklerId, amount) => {
+                void runAction(async () => {
+                  const res = await apiClient.fillSprinkler(profile.id, sprinklerId, amount);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction(sprinklerId, 'water', true);
+                  showToast(`Filled sprinkler with +${amount.toFixed(1)} W!`);
+                });
+              }}
+            />
+          )}
+
+          {profile && wellModalOpen && (
+            <WellMinigameModal
+              waterBalance={profile.water}
+              onClose={() => setWellModalOpen(false)}
+              onCompleteMinigame={async (gameId, score) => {
+                try {
+                  const res = await apiClient.completeWellMinigame(profile.id, gameId, score);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction('well', 'water', true);
+                  showToast(`Well Mini-Game: +${res.waterGained.toFixed(2)} W & +${res.bucksGained} B!`);
+                  return { waterGained: res.waterGained, bucksGained: res.bucksGained };
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Failed to credit mini-game');
+                  return null;
+                }
+              }}
+            />
+          )}
+
+          {profile && marketModalOpen && (
+            <MarketModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setMarketModalOpen(false)}
+              onBuySeeds={(cropId, qty) => {
+                void runAction(async () => {
+                  const res = await apiClient.buySeeds(profile.id, cropId, qty);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction('market', 'market', true);
+                  showToast(`Bought ${qty} ${CROP_CONFIGS[cropId].name} seed(s)`);
+                });
+              }}
+              onSellCrop={(cropId, qty, currency) => {
+                void runAction(async () => {
+                  const res = await apiClient.sellCrop(profile.id, cropId, qty, currency);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction('market', 'market', true);
+                  showToast(
+                    `Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`,
+                  );
+                });
+              }}
+              onConvertCropToSeeds={handleConvertCropToSeeds}
+            />
+          )}
+
+          {profile && orderBoardOpen && (
+            <OrderBoardModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setOrderBoardOpen(false)}
+              onDeliverOrder={(orderId, itemKey) => {
+                void runAction(async () => {
+                  const res = await apiClient.deliverTruckOrder(profile.id, orderId, itemKey);
+                  applySnapshot(res.profile);
+                  if (res.truckDeparted) {
+                    managerRef.current?.triggerTruckDeparture();
+                    const goldMsg =
+                      res.rewardGold > 0 ? ` +${res.rewardGold.toFixed(2)} HG` : '';
+                    showToast(
+                      `Truck departed! +${res.rewardBucks} B${goldMsg} +${res.rewardXp} XP`,
+                    );
+                  } else {
+                    showToast(
+                      `Loaded ${res.deliveredUnits} item(s) onto truck! Finish order to dispatch.`,
+                    );
+                  }
+                });
+              }}
+              onRerollOrder={(orderId) => {
+                void runAction(async () => {
+                  const res = await apiClient.rerollTruckOrder(profile.id, orderId);
+                  applySnapshot(res.profile);
+                  showToast('Order rotated on the board!');
+                });
+              }}
+            />
+          )}
+
+          {profile && boatDockOpen && (
+            <BoatDockModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setBoatDockOpen(false)}
+              onLoadCrate={(crateIndex) => {
+                void runAction(async () => {
+                  const res = await apiClient.loadBoatCrate(profile.id, crateIndex);
+                  applySnapshot(res.profile);
+                  if (res.boatDeparted) {
+                    managerRef.current?.triggerBoatDeparture();
+                    const goldMsg =
+                      res.goldGained > 0 ? ` +${res.goldGained.toFixed(2)} HG` : '';
+                    showToast(
+                      `Cargo boat sailed! +${res.bucksGained} B${goldMsg} +${res.xpGained} XP`,
+                    );
+                  } else if (res.crateFilled) {
+                    showToast(
+                      `Crate #${res.crateIndex + 1} filled! +${res.bucksGained} B +${res.xpGained} XP`,
+                    );
+                  } else {
+                    showToast(`Loaded ${res.deliveredUnits} item(s) into Crate #${res.crateIndex + 1}!`);
+                  }
+                });
+              }}
+            />
+          )}
+
+          {profile && woodpileModalOpen && (
+            <WoodpileModal
+              profile={profile}
+              onClose={() => setWoodpileModalOpen(false)}
+              onOpenShed={handleOpenShed}
+              onOpenBarn={handleOpenBarn}
+            />
+          )}
+
+          {profile && autoFarmModalOpen && (
+            <AutoFarmModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setAutoFarmModalOpen(false)}
+              onUpdateSettings={(patch: UpdateAutoFarmRequest) => {
+                void runAction(async () => {
+                  const res = await apiClient.updateAutoFarmSettings(profile.id, patch);
+                  applySnapshot(res.profile);
+                  autoFarmShedBlockedRef.current = false;
+                  if (res.profile.autoHarvest && res.profile.plots.some((p) => p.stage === 'mature')) {
+                    await triggerAutoFarm(res.profile.id);
+                  }
+                });
+              }}
+            />
+          )}
+
+          {profile && farmModalTab && (
+            <FarmModal
+              profile={profile}
+              activeTab={farmModalTab}
+              busy={busy}
+              onChangeTab={setFarmModalTab}
+              onClose={() => setFarmModalTab(null)}
+              onBuySeeds={(cropId, qty) => {
+                void runAction(async () => {
+                  const res = await apiClient.buySeeds(profile.id, cropId, qty);
+                  applySnapshot(res.profile);
+                  showToast(`Bought ${qty} ${CROP_CONFIGS[cropId].name} seed(s)`);
+                });
+              }}
+              onSellCrop={(cropId, qty, currency) => {
+                void runAction(async () => {
+                  const res = await apiClient.sellCrop(profile.id, cropId, qty, currency);
+                  applySnapshot(res.profile);
+                  showToast(`Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`);
+                });
+              }}
+              onConvertCropToSeeds={handleConvertCropToSeeds}
+              onUpgradeShed={() => {
+                void runAction(async () => {
+                  const res = await apiClient.upgradeShed(profile.id);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction('shed', 'repair', true);
+                  showToast(`Shed upgraded to ${res.profile.shedCapacity} capacity!`);
+                });
+              }}
+              onRepairBarn={() => {
+                void runAction(async () => {
+                  const res = await apiClient.repairBarn(profile.id);
+                  applySnapshot(res.profile);
+                  managerRef.current?.performFarmerAction('brokenBarn', 'repair', true);
+                  showToast('Red Barn Repaired! (+15 Shed capacity unlocked)');
+                });
+              }}
+              onBuyPlot={() => handleBuyPlot()}
+              onBuySprinkler={(initialWater) => handleBuySprinkler(initialWater)}
+            />
+          )}
+
+          {profile && devToolsEnabled && devModalOpen && (
+            <DevProfileInspector
+              key={`${profile.id}-${profile.serverTimeMs}`}
+              profiles={profiles}
+              profile={profile}
+              busy={busy}
+              onClose={() => setDevModalOpen(false)}
+              onSwitchProfile={(id) => {
+                void runAction(async () => {
+                  await refreshProfile(id);
+                  showToast('Switched active profile');
+                });
+              }}
+              onCreateProfile={(name) => {
+                void runAction(async () => {
+                  const res = await apiClient.createProfile(name);
+                  const listRes = await apiClient.listProfiles();
+                  setProfiles(listRes.profiles);
+                  applySnapshot(res.profile);
+                  showToast(`Created profile "${res.profile.name}"`);
+                });
+              }}
+              onResetProfile={(id) => {
+                void runAction(async () => {
+                  const res = await apiClient.resetProfile(id);
+                  const listRes = await apiClient.listProfiles();
+                  setProfiles(listRes.profiles);
+                  applySnapshot(res.profile);
+                  showToast('Reset profile to Lv 1 starter state');
+                });
+              }}
+              onDeleteProfile={(id) => {
+                void runAction(async () => {
+                  const res = await apiClient.deleteProfile(id);
+                  setProfiles(res.profiles);
+                  if (res.profiles[0]) {
+                    const snapRes = await apiClient.getProfile(res.profiles[0].id);
+                    applySnapshot(snapRes.profile);
+                  }
+                  showToast('Deleted profile');
+                });
+              }}
+              onPatchProfile={(patch: DevPatchProfileRequest) => {
+                void runAction(async () => {
+                  const res = await apiClient.devPatchProfile(profile.id, patch);
+                  const listRes = await apiClient.listProfiles();
+                  setProfiles(listRes.profiles);
+                  applySnapshot(res.profile);
+                  showToast(
+                    patch.fastForwardSeconds
+                      ? `Fast-forwarded timers +${Math.round(patch.fastForwardSeconds / 60)}m`
+                      : 'Updated dev profile state',
+                  );
+                });
+              }}
+            />
+          )}
+          {choppingTasks.length > 0 && (
+            <div className="pointer-events-auto absolute bottom-24 left-1/2 z-30 flex -translate-x-1/2 flex-col gap-1.5">
+              {choppingTasks.map((task) => {
+                const remSec = Math.max(0, Math.ceil((task.endsAtMs - chopNowMs) / 1000));
+                const pct = Math.min(100, Math.max(0, ((60 - remSec) / 60) * 100));
+                return (
+                  <div
+                    key={task.treeId}
+                    className="flex items-center gap-3 rounded-xl border border-amber-300/60 bg-stone-900/90 px-4 py-2 text-sm text-amber-100 shadow-lg backdrop-blur-sm"
+                  >
+                    <span className="font-semibold">Chopping tree… {remSec}s</span>
+                    <div className="h-2 w-28 overflow-hidden rounded-full bg-stone-700">
+                      <div
+                        className="h-full bg-amber-400 transition-all duration-200"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChoppingTasks((prev) =>
+                          prev.filter((t) => t.treeId !== task.treeId),
+                        );
+                        managerRef.current?.releaseFarmerAction(task.treeId);
+                      }}
+                      className="rounded-md bg-stone-700 px-2 py-0.5 text-xs font-medium text-stone-200 hover:bg-stone-600"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+
+        <DesktopSidebarAdSlot />
+      </div>
+
+      <MobileBottomAdSlot />
+    </div>
+  );
+}
+export default App;

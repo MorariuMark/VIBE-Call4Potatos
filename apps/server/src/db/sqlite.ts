@@ -1,0 +1,192 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+
+const require = createRequire(import.meta.url);
+const { DatabaseSync: NodeDatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+
+/**
+ * Opens the local SQLite database with WAL concurrency and foreign-key enforcement.
+ */
+export function openSqliteDatabase(dbPath: string): DatabaseSync {
+  if (dbPath !== ':memory:') {
+    const resolved = path.resolve(dbPath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    dbPath = resolved;
+  }
+
+  const db = new NodeDatabaseSync(dbPath);
+  if (dbPath !== ':memory:') {
+    db.exec('PRAGMA journal_mode = WAL;');
+  }
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+
+  migrateSqliteSchema(db);
+  return db;
+}
+
+export function migrateSqliteSchema(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS profiles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      xp INTEGER NOT NULL DEFAULT 0,
+      level INTEGER NOT NULL DEFAULT 1,
+      water REAL NOT NULL DEFAULT 6.0,
+      farm_bucks INTEGER NOT NULL DEFAULT 20,
+      harvest_gold REAL NOT NULL DEFAULT 0,
+      pending_gold REAL NOT NULL DEFAULT 0,
+      wood INTEGER NOT NULL DEFAULT 0,
+      shed_tier INTEGER NOT NULL DEFAULT 1,
+      barn_repaired INTEGER NOT NULL DEFAULT 0,
+      auto_harvest INTEGER NOT NULL DEFAULT 0,
+      auto_plant_mode TEXT NOT NULL DEFAULT 'none',
+      auto_plant_crop_id TEXT,
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS unlocked_zones (
+      profile_id TEXT NOT NULL,
+      zone_id TEXT NOT NULL,
+      unlocked_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, zone_id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS placements (
+      profile_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      grid_x INTEGER NOT NULL,
+      grid_z INTEGER NOT NULL,
+      footprint_w INTEGER NOT NULL,
+      footprint_d INTEGER NOT NULL,
+      rotation INTEGER NOT NULL DEFAULT 0,
+      zone_id TEXT,
+      movable INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (profile_id, id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS plot_crops (
+      profile_id TEXT NOT NULL,
+      plot_id TEXT NOT NULL,
+      crop_id TEXT,
+      planted_at_ms INTEGER,
+      watered_at_ms INTEGER,
+      water_spent REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, plot_id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS sprinklers (
+      profile_id TEXT NOT NULL,
+      sprinkler_id TEXT NOT NULL,
+      water_stored REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, sprinkler_id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS inventory_items (
+      profile_id TEXT NOT NULL,
+      item_key TEXT NOT NULL,
+      quantity INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, item_key),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS forest_trees (
+      profile_id TEXT NOT NULL,
+      tree_id TEXT NOT NULL,
+      grid_x INTEGER NOT NULL,
+      grid_z INTEGER NOT NULL,
+      scale REAL NOT NULL DEFAULT 1.0,
+      chopped_at_ms INTEGER,
+      PRIMARY KEY (profile_id, tree_id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS ledger_events (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      water_delta REAL NOT NULL DEFAULT 0,
+      bucks_delta INTEGER NOT NULL DEFAULT 0,
+      gold_delta REAL NOT NULL DEFAULT 0,
+      wood_delta INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS truck_orders (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      slot_index INTEGER NOT NULL,
+      buyer_name TEXT NOT NULL,
+      is_premium INTEGER NOT NULL DEFAULT 0,
+      items_json TEXT NOT NULL,
+      embedded_water REAL NOT NULL DEFAULT 0,
+      reward_bucks INTEGER NOT NULL DEFAULT 0,
+      reward_gold REAL NOT NULL DEFAULT 0,
+      reward_xp INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS boat_contracts (
+      profile_id TEXT PRIMARY KEY,
+      id TEXT NOT NULL,
+      week_number INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'docked',
+      crates_json TEXT NOT NULL,
+      embedded_water REAL NOT NULL DEFAULT 0,
+      completion_bonus_bucks INTEGER NOT NULL DEFAULT 0,
+      completion_bonus_gold REAL NOT NULL DEFAULT 0,
+      completion_bonus_xp INTEGER NOT NULL DEFAULT 0,
+      expires_at_ms INTEGER NOT NULL,
+      next_arrival_at_ms INTEGER,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+  `);
+
+  const profileCols = new Set(
+    (db.prepare('PRAGMA table_info(profiles)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (!profileCols.has('auto_harvest')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN auto_harvest INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('auto_plant_mode')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN auto_plant_mode TEXT NOT NULL DEFAULT 'none';");
+  }
+  if (!profileCols.has('auto_plant_crop_id')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN auto_plant_crop_id TEXT;');
+  }
+}
+
+/**
+ * Executes a write operation inside a SQLite BEGIN IMMEDIATE transaction
+ * to serialize concurrent balance/inventory/ledger mutations cleanly.
+ */
+export function runImmediateTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const result = fn();
+    db.exec('COMMIT;');
+    return result;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {
+      // ignore rollback errors if transaction already aborted
+    }
+    throw err;
+  }
+}
