@@ -57,12 +57,12 @@ describe('Grid coordinate system and starter layout', () => {
     }
   });
 
-  it('places the 1 starter dirt plot inside starter_yard', () => {
+  it('places the 3 starter dirt plots inside starter_yard', () => {
     const yard = FARM_ZONES.starter_yard;
     const yardPlots = STARTER_PLACEMENTS.filter(
       (p) => p.zoneId === 'starter_yard' && p.kind === 'dirt_plot',
     );
-    expect(yardPlots.length).toBe(1);
+    expect(yardPlots.length).toBe(3);
     for (const item of yardPlots) {
       expect(isPlacementInsideZone(item, yard)).toBe(true);
     }

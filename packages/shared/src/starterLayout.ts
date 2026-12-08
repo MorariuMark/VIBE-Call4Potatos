@@ -110,6 +110,28 @@ export const STARTER_PLACEMENTS: GridPlacement[] = [
     zoneId: 'starter_yard',
     movable: true,
   },
+  {
+    id: 'plot_2',
+    kind: 'dirt_plot',
+    gridX: -9,
+    gridZ: 0,
+    footprintW: 2,
+    footprintD: 2,
+    rotation: 0,
+    zoneId: 'starter_yard',
+    movable: true,
+  },
+  {
+    id: 'plot_3',
+    kind: 'dirt_plot',
+    gridX: -6,
+    gridZ: 0,
+    footprintW: 2,
+    footprintD: 2,
+    rotation: 0,
+    zoneId: 'starter_yard',
+    movable: true,
+  },
 ];
 
 export const STARTER_FOREST_TREES: ForestTreePlacement[] = [

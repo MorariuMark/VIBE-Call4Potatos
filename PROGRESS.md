@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S1.1
+## Next Task: S1.2
 
 ## Current Status
 - **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
@@ -20,9 +20,9 @@
 - [ ] P2 BUG-004: Hotbar hard-codes 3 seed types instead of showing all unlocked seeds (addressed in S1.6).
 - [x] P1 BUG-005: `FarmerStickerAvatar` and `crowShooterSvgs` `blob:` URLs revoked before decode under React StrictMode (fixed in P0.5 `0bd8c35`).
 - [ ] P2 BUG-006: Toast banner (`top-16 z-50`) temporarily overlaps TopBar / modal headers on `390x844` mobile when active (addressed in S1.7).
-- [ ] P1 BUG-007: Starter layout only creates 1 dirt plot (`plot_1`) instead of 3 per `SPEC.md` and Valley Map label `"3 Plots"` (addressed in S1.1).
-- [ ] P1 BUG-008: Woodcutting uses a 60s client-side timer lost on refresh and stalls the farmer (addressed in S1.1).
-- [ ] P2 BUG-009: TopBar `Shop` and `Farm` buttons both open `FarmModal('shop')`, while `MarketModal` has no TopBar button (addressed in S1.1).
+- [x] P1 BUG-007: Starter layout only creates 1 dirt plot (`plot_1`) instead of 3 per `SPEC.md` and Valley Map label `"3 Plots"` (fixed in S1.1).
+- [x] P1 BUG-008: Woodcutting uses a 60s client-side timer lost on refresh and stalls the farmer (fixed in S1.1: 3s chop).
+- [x] P2 BUG-009: TopBar `Shop` and `Farm` buttons both open `FarmModal('shop')`, while `MarketModal` has no TopBar button (fixed in S1.1).
 
 ## Task Checklist
 ### Phase 0 — Foundation, Exploit Fixes & Test Harness (Complete)
@@ -34,7 +34,7 @@
 - [x] P0.6 Bug Bash 0 + mobile Well modal grid fix + `phase-0-complete` (`368e456`)
 
 ### Sprint 1 — First-5-Minutes Hook & Game Feel
-- [ ] S1.1 Starter pacing & friction fixes (3 starter plots, 60s wheat, 3s woodchop, clear TopBar Market/Build/Farm)
+- [x] S1.1 Starter pacing & friction fixes (3 starter plots, 60s wheat, 3s woodchop, clear TopBar Market/Build/Farm)
 - [ ] S1.2 Procedural WebAudio SFX, cozy ambient/music & volume controls (`apps/web/src/audio/`)
 - [ ] S1.3 Floating rewards & animated HUD counter feedback
 - [ ] S1.4 Stylized 4-stage low-poly crop meshes & server 6% Golden Harvest procs

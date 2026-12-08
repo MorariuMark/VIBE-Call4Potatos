@@ -52,10 +52,10 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       expect(watered.plots[0].stage).toBe('planted_wet');
 
       // Premature harvest rejected
-      expect(() => repo.harvestPlot(profile.id, 'plot_1', t0 + 60_000)).toThrowError(DomainError);
+      expect(() => repo.harvestPlot(profile.id, 'plot_1', t0 + 30_000)).toThrowError(DomainError);
 
       // Mature harvest succeeds with crypto RNG yield in [2, 4]
-      const harvest = repo.harvestPlot(profile.id, 'plot_1', t0 + 1000 + 300_000);
+      const harvest = repo.harvestPlot(profile.id, 'plot_1', t0 + 1000 + 60_000);
       expect(harvest.quantity).toBeGreaterThanOrEqual(2);
       expect(harvest.quantity).toBeLessThanOrEqual(4);
       expect(harvest.snapshot.inventory['crop:wheat']).toBe(harvest.quantity);
@@ -189,9 +189,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
         repo.saveLayout(profile.id, [{ id: 'plot_1', gridX: -25, gridZ: 0, rotation: 0 }], t0 + 2000),
       ).toThrowError(/unlocked farm zone/);
 
-      // Buy plot_2 at (-9, 0) then verify overlapping move is rejected
-      repo.devPatchProfile(profile.id, { farmBucks: 100 }, t0 + 2500);
-      repo.buyPlot(profile.id, -9, 0, t0 + 2600);
+      // Overlapping move onto starter plot_2 at (-9, 0) is rejected
       expect(() =>
         repo.saveLayout(profile.id, [{ id: 'plot_1', gridX: -9, gridZ: 0, rotation: 0 }], t0 + 3000),
       ).toThrowError(/overlaps/);
@@ -229,7 +227,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       // Plant, water, and harvest wheat to obtain harvested crops
       repo.plantCrop(profile.id, 'plot_1', 'wheat', t0);
       repo.waterPlot(profile.id, 'plot_1', t0 + 1000);
-      const harvested = repo.harvestPlot(profile.id, 'plot_1', t0 + 1000 + 300_000);
+      const harvested = repo.harvestPlot(profile.id, 'plot_1', t0 + 1000 + 60_000);
       const wheatOwned = harvested.quantity;
       expect(wheatOwned).toBeGreaterThanOrEqual(2);
 
@@ -283,13 +281,13 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       // Grant 160 B via devPatchProfile and buy 4th plot at (-12, 3)
       repo.devPatchProfile(profile.id, { farmBucks: 160 }, t0 + 2000);
       const bought = repo.buyPlot(profile.id, -12, 3, t0 + 3000);
-      expect(bought.newPlotId).toBe('plot_2');
+      expect(bought.newPlotId).toBe('plot_4');
       expect(bought.costBucks).toBe(50);
       expect(bought.snapshot.farmBucks).toBe(110);
-      expect(bought.snapshot.plots).toHaveLength(2);
-      const newPlacement = bought.snapshot.placements.find((p) => p.id === 'plot_2');
+      expect(bought.snapshot.plots).toHaveLength(4);
+      const newPlacement = bought.snapshot.placements.find((p) => p.id === 'plot_4');
       expect(newPlacement).toMatchObject({
-        id: 'plot_2',
+        id: 'plot_4',
         kind: 'dirt_plot',
         gridX: -12,
         gridZ: 3,
@@ -301,10 +299,10 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
 
       // Next plot costs 100 B
       const bought2 = repo.buyPlot(profile.id, -9, 3, t0 + 4000);
-      expect(bought2.newPlotId).toBe('plot_3');
-      expect(bought2.costBucks).toBe(50);
-      expect(bought2.snapshot.farmBucks).toBe(60);
-      expect(bought2.snapshot.plots).toHaveLength(3);
+      expect(bought2.newPlotId).toBe('plot_5');
+      expect(bought2.costBucks).toBe(100);
+      expect(bought2.snapshot.farmBucks).toBe(10);
+      expect(bought2.snapshot.plots).toHaveLength(5);
     } finally {
       db.close();
     }
@@ -317,15 +315,13 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       const t0 = 1_700_000_000_000;
       const profile = repo.createProfile('AutoFarmer', t0);
 
-      // Buy plot_2 so we have 2 plots, then plant & water plot_1 and plot_2 with wheat
-      repo.devPatchProfile(profile.id, { farmBucks: 100 }, t0);
-      repo.buyPlot(profile.id, -9, 0, t0);
+      // Plant & water starter plot_1 and plot_2 with wheat
       repo.plantCrop(profile.id, 'plot_1', 'wheat', t0);
       repo.waterPlot(profile.id, 'plot_1', t0 + 500);
       repo.plantCrop(profile.id, 'plot_2', 'wheat', t0);
       repo.waterPlot(profile.id, 'plot_2', t0 + 500);
 
-      const matureTime = t0 + 500 + 300_000;
+      const matureTime = t0 + 500 + 60_000;
 
       // Disabled by default -> runAutoFarm does nothing
       const noop = repo.runAutoFarm(profile.id, matureTime);
@@ -370,7 +366,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
         matureTime + 1000,
       );
 
-      const t2 = matureTime + 1000 + 300_000;
+      const t2 = matureTime + 1000 + 60_000;
       const waterBeforeSelected = repo.getProfileSnapshot(profile.id, t2).water;
       const selectedRun = repo.runAutoFarm(profile.id, t2);
       expect(selectedRun.harvestedCount).toBe(1);
@@ -406,7 +402,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
         t0 + 1000,
       );
 
-      const matureTime = t0 + 500 + 300_000;
+      const matureTime = t0 + 500 + 60_000;
       const outRun = repo.runAutoFarm(profile.id, matureTime);
       expect(outRun.harvestedCount).toBe(1);
       expect(outRun.plantedCount).toBe(0);
@@ -416,8 +412,6 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
 
       // Fill shed to capacity so next auto-harvest skips with shedFull = true
       repo.devPatchProfile(profile.id, { wheatSeeds: 2 }, matureTime + 1000);
-      repo.devPatchProfile(profile.id, { farmBucks: 100 }, matureTime);
-      repo.buyPlot(profile.id, -9, 0, matureTime + 500);
       repo.plantCrop(profile.id, 'plot_2', 'wheat', matureTime + 1000);
       repo.waterPlot(profile.id, 'plot_2', matureTime + 1500);
       const cap = outRun.profile.shedCapacity;
@@ -427,7 +421,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
          ON CONFLICT(profile_id, item_key) DO UPDATE SET quantity = ?`,
       ).run(profile.id, cap, cap);
 
-      const fullRun = repo.runAutoFarm(profile.id, matureTime + 1500 + 300_000);
+      const fullRun = repo.runAutoFarm(profile.id, matureTime + 1500 + 60_000);
       expect(fullRun.harvestedCount).toBe(0);
       expect(fullRun.shedFull).toBe(true);
       const p2 = fullRun.profile.plots.find((p) => p.plotId === 'plot_2');
@@ -444,10 +438,8 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       const t0 = 1_700_000_000_000;
       const profile = repo.createProfile('SprinklerFarmer', t0);
       repo.devPatchProfile(profile.id, { farmBucks: 300, water: 10, wheatSeeds: 6 }, t0);
-      repo.buyPlot(profile.id, -9, 0, t0 + 50);
-      repo.buyPlot(profile.id, -6, 0, t0 + 60);
 
-      // Plant wheat (dry) on plot_1 (-12,0), plot_2 (-9,0), and plot_3 (-6,0)
+      // Plant wheat (dry) on starter plot_1 (-12,0), plot_2 (-9,0), and plot_3 (-6,0)
       repo.plantCrop(profile.id, 'plot_1', 'wheat', t0 + 100);
       repo.plantCrop(profile.id, 'plot_2', 'wheat', t0 + 100);
       repo.plantCrop(profile.id, 'plot_3', 'wheat', t0 + 100);
@@ -456,7 +448,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       const bought = repo.buySprinkler(profile.id, -10, 0, 2.5, t0 + 200);
       expect(bought.newSprinklerId).toBe('sprinkler_1');
       expect(bought.costBucks).toBe(40);
-      expect(bought.snapshot.farmBucks).toBe(160);
+      expect(bought.snapshot.farmBucks).toBe(260);
       // 10 - 2.5 = 7.5 W remaining in player tank
       expect(bought.snapshot.water).toBeCloseTo(7.5, 4);
 
@@ -473,7 +465,7 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       expect(sp?.insufficientWater).toBe(false);
 
       // Harvest plot_1 when mature, replant wheat -> not enough water (0.5 < 1.0) so stays dry
-      const matureTime = t0 + 200 + 300_000;
+      const matureTime = t0 + 200 + 60_000;
       repo.harvestPlot(profile.id, 'plot_1', matureTime);
       const replanted = repo.plantCrop(profile.id, 'plot_1', 'wheat', matureTime + 100);
       expect(replanted.plots.find((p) => p.plotId === 'plot_1')?.stage).toBe('planted_dry');

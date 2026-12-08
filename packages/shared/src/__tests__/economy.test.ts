@@ -48,21 +48,21 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
     const t0 = 1_700_000_000_000;
     const wet = evaluatePlotState(
       { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
-      t0 + 160_000,
+      t0 + 40_000,
     );
     expect(wet.stage).toBe('planted_wet');
     expect(wet.progress).toBeCloseTo(0.5, 4);
 
     const mature = evaluatePlotState(
       { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
-      t0 + 10_000 + 300_000,
+      t0 + 10_000 + 60_000,
     );
     expect(mature.stage).toBe('mature');
     expect(mature.progress).toBe(1);
 
     const postMatureWither = evaluatePlotState(
       { cropId: 'wheat', plantedAtMs: t0, wateredAtMs: t0 + 10_000 },
-      t0 + 10_000 + 300_000 + 43200 * 1000,
+      t0 + 10_000 + 60_000 + 43200 * 1000,
     );
     expect(postMatureWither.stage).toBe('withered');
   });

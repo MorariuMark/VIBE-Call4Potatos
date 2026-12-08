@@ -418,11 +418,11 @@ export function App() {
         showToast('Already chopping this tree!');
         return;
       }
-      const totalMs = 60_000;
+      const totalMs = 3_000;
       const now = Date.now();
       setChopNowMs(now);
       setChoppingTasks((prev) => [...prev, { treeId, endsAtMs: now + totalMs, totalMs }]);
-      showToast('Chopping tree... (60s)');
+      showToast('Chopping tree... (3s)');
     },
     [showToast],
   );
@@ -1106,6 +1106,7 @@ export function App() {
                   setBoatDockOpen(false);
                   setFarmModalTab(tab);
                 }}
+                onOpenMarket={handleOpenMarket}
                 onOpenWell={handleWellClick}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}

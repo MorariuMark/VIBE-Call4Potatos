@@ -17,7 +17,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     unlockLevel: 1,
     seedCostBucks: 5,
     waterCost: 1.0,
-    growthSeconds: 300,
+    growthSeconds: 60,
     minYield: 2,
     maxYield: 4,
     shedSlotsPerUnit: 1,
