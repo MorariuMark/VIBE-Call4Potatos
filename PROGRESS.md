@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S1.5
+## Next Task: S1.6
 
 ## Current Status
 - **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
@@ -38,7 +38,7 @@
 - [x] S1.2 Procedural WebAudio SFX, cozy ambient/music & volume controls (`apps/web/src/audio/`)
 - [x] S1.3 Floating rewards & animated HUD counter feedback
 - [x] S1.4 Stylized 4-stage low-poly crop meshes & server 6% Golden Harvest procs
-- [ ] S1.5 World status bubbles, countdown tooltips & `"X Ready"` HUD chip
+- [x] S1.5 World status bubbles, countdown tooltips & `"X Ready"` HUD chip
 - [ ] S1.6 1-tap smart farming, drag-swipe batching (`POST /plots/batch`) & dynamic hotbar (`BUG-004`)
 - [ ] S1.7 Level-up celebration (`LEVEL_UNLOCKS`) & actionable error toasts (`BUG-006`)
 - [ ] S1.8 Settings persistence (graphics, audio, camera preset)

@@ -1,6 +1,7 @@
 import {
   FARM_ZONES,
   TILE_SIZE,
+  evaluatePlotState,
   footprintsOverlap,
   getRotatedFootprint,
   gridToWorld,
@@ -10,6 +11,7 @@ import {
   type CropId,
   type PlacementRecord,
   type PlotCropStage,
+  type PlotSnapshot,
   type SprinklerSnapshot,
   type TimeOfDay,
   type VisualFilterSettings,
@@ -40,6 +42,15 @@ export interface LockedZoneClickInfo {
   zoneId: ZoneId;
   screenX: number;
   screenY: number;
+}
+
+export interface PlotScreenMarker {
+  plotId: string;
+  x: number;
+  y: number;
+  stage: PlotCropStage;
+  cropId: CropId | null;
+  remainingSeconds: number;
 }
 
 export interface SceneCallbacks {
@@ -780,6 +791,50 @@ export class ValleySceneManager {
 
   triggerBoatDeparture(): void {
     this.world.triggerBoatDeparture();
+  }
+
+  projectWorldPoint(
+    worldX: number,
+    worldY: number,
+    worldZ: number,
+  ): { x: number; y: number; visible: boolean } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0, visible: false };
+    }
+    this.projVec.set(worldX, worldY, worldZ).project(this.camera);
+    const inDepth = this.projVec.z >= -1 && this.projVec.z <= 1;
+    const x = (this.projVec.x * 0.5 + 0.5) * rect.width;
+    const y = (-this.projVec.y * 0.5 + 0.5) * rect.height;
+    const inBounds = x >= 24 && x <= rect.width - 24 && y >= 24 && y <= rect.height - 24;
+    return { x, y, visible: inDepth && inBounds };
+  }
+
+  getPlotScreenMarkers(plots: PlotSnapshot[], nowMs: number): PlotScreenMarker[] {
+    const markers: PlotScreenMarker[] = [];
+    for (const plot of plots) {
+      const evalState = evaluatePlotState(
+        {
+          cropId: plot.cropId,
+          plantedAtMs: plot.plantedAtMs,
+          wateredAtMs: plot.wateredAtMs,
+        },
+        nowMs,
+      );
+      if (evalState.stage === 'empty') continue;
+      const worldCenter = gridToWorld(plot.gridX, plot.gridZ, 2, 2);
+      const pt = this.projectWorldPoint(worldCenter.x, 1.45, worldCenter.z);
+      if (!pt.visible) continue;
+      markers.push({
+        plotId: plot.plotId,
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+        stage: evalState.stage,
+        cropId: plot.cropId,
+        remainingSeconds: evalState.remainingSeconds,
+      });
+    }
+    return markers;
   }
 
   setEditMode(

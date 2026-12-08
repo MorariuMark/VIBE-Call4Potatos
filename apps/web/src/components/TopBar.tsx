@@ -7,6 +7,8 @@ interface TopBarProps {
   rainstorm: boolean;
   devToolsEnabled: boolean;
   editMode: boolean;
+  readyPlotCount: number;
+  onFocusReadyPlots: () => void;
   onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn') => void;
   onOpenMarket: () => void;
   onOpenWell: () => void;
@@ -54,6 +56,8 @@ export function TopBar({
   rainstorm,
   devToolsEnabled,
   editMode,
+  readyPlotCount,
+  onFocusReadyPlots,
   onOpenFarmModal,
   onOpenMarket,
   onOpenWell,
@@ -254,6 +258,17 @@ export function TopBar({
           </button>
         )}
       </div>
+
+      {readyPlotCount > 0 && (
+        <button
+          type="button"
+          data-testid="hud-ready-chip"
+          onClick={onFocusReadyPlots}
+          className="wood-panel px-2.5 py-1 pixel-font text-[9.5px] text-[#225c16] font-bold border-2 border-[#7ae053] hover:brightness-105 cursor-pointer shadow"
+        >
+          🌾 {readyPlotCount} Ready
+        </button>
+      )}
 
       {rainstorm && (
         <div className="wood-panel px-2 py-0.5 pixel-font text-[9px] text-[#1c4b82] font-bold">

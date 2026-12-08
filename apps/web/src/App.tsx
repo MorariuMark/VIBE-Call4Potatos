@@ -52,6 +52,7 @@ import { TopBar } from './components/TopBar.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
+import { WorldStatusOverlay } from './components/WorldStatusOverlay.js';
 import type { PerfStats } from './scene/PerformanceGuard.js';
 import { getInitialVisualSettings } from './scene/PostFxPipeline.js';
 import {
@@ -814,6 +815,35 @@ export function App() {
     [draftPlacements, selectedEditId],
   );
 
+  const [liveTickMs, setLiveTickMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setLiveTickMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const readyPlotCount = useMemo(() => {
+    if (!profile) return 0;
+    const nowServerMs = liveTickMs + serverClockOffsetRef.current;
+    return profile.plots.filter(
+      (p) =>
+        evaluatePlotState(
+          { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
+          nowServerMs,
+        ).stage === 'mature',
+    ).length;
+  }, [liveTickMs, profile]);
+
+  const getPlotMarkers = useCallback(
+    (plots: ProfileSnapshot['plots'], nowMs: number) =>
+      managerRef.current?.getPlotScreenMarkers(plots, nowMs) ?? [],
+    [],
+  );
+
+  const getServerNowMs = useCallback(
+    () => Date.now() + serverClockOffsetRef.current,
+    [],
+  );
+
   const selectedPlot = useMemo(
     () => (profile && selectedPlotId ? profile.plots.find((p) => p.plotId === selectedPlotId) ?? null : null),
     [profile, selectedPlotId],
@@ -1030,6 +1060,28 @@ export function App() {
         {/* Game Viewport Container: ALL HUD & Modal overlays live strictly inside this box */}
         <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden lg:rounded-xl lg:border-2 lg:border-[#3d210f]">
           <div ref={canvasHostRef} className="absolute inset-0 w-full h-full" />
+          {profile && (
+            <WorldStatusOverlay
+              plots={profile.plots}
+              enabled={
+                sceneReady &&
+                filters.hud &&
+                !editMode &&
+                !selectedPlotId &&
+                !wellModalOpen &&
+                !marketModalOpen &&
+                !woodpileModalOpen &&
+                !autoFarmModalOpen &&
+                !orderBoardOpen &&
+                !boatDockOpen &&
+                !farmModalTab &&
+                !devModalOpen
+              }
+              getMarkers={getPlotMarkers}
+              getServerNowMs={getServerNowMs}
+              onClickPlot={handleStarterPlotClick}
+            />
+          )}
           <FloatingRewardsLayer items={floatingRewards} />
           <FpsCounter stats={perfStats} />
 
@@ -1164,6 +1216,8 @@ export function App() {
                 rainstorm={rainstorm}
                 devToolsEnabled={devToolsEnabled}
                 editMode={editMode}
+                readyPlotCount={readyPlotCount}
+                onFocusReadyPlots={() => handleSelectPreset('plots')}
                 onOpenFarmModal={(tab) => {
                   setMarketModalOpen(false);
                   setWoodpileModalOpen(false);
