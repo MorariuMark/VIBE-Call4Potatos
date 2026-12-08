@@ -10,6 +10,7 @@ import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
+import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import {
   assertCropId,
   assertGridCoord,
@@ -34,6 +35,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const repo = new FarmRepository(db, runtime);
   const minigameRepo = new MinigameRepository(db, repo, runtime);
   const plotBatchRepo = new PlotBatchRepository(db, repo, runtime);
+  const rainBarrelRepo = new RainBarrelRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -324,6 +326,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       score = assertNonNegativeFinite(body.score, 'score', 100_000);
     }
     return minigameRepo.completeRound(id, roundId, score);
+  });
+
+  app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
+    const { id } = req.params as { id: string };
+    return rainBarrelRepo.collect(id);
+  });
+
+  app.post('/api/profiles/:id/rain-barrel/upgrade', async (req) => {
+    const { id } = req.params as { id: string };
+    return { profile: rainBarrelRepo.upgrade(id) };
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

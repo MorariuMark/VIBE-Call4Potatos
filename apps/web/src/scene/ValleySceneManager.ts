@@ -58,6 +58,7 @@ export interface SceneCallbacks {
   onToast: (message: string) => void;
   onStarterPlotClick: (plotId: string) => void;
   onWellClick?: () => void;
+  onRainBarrelClick?: () => void;
   onForestTreeClick?: (treeId: string) => void;
   onBarnClick?: () => void;
   onShedClick?: () => void;
@@ -639,6 +640,10 @@ export class ValleySceneManager {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'open', undefined, true, 'well');
       this.callbacks.onWellClick?.();
+    } else if (data.clickType === 'rain_barrel') {
+      this.selectionGlow.setTarget(targetObj);
+      this.farmer.rushToAction(targetPos, 'water', undefined, true, 'rain_barrel');
+      this.callbacks.onRainBarrelClick?.();
     } else if (data.clickType === 'starterPlot' && data.plotId) {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'open', undefined, true, data.plotId);

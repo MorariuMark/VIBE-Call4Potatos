@@ -6,6 +6,7 @@ import {
   LEVEL_UNLOCKS,
   MAX_GOLD_PER_WATER,
   MAX_SEED_STACK_SIZE,
+  RAIN_BARREL_TIERS,
   SHED_UPGRADE_TIERS,
   WOODPILE_CAPACITY,
   applyGoldMintCap,
@@ -15,6 +16,7 @@ import {
   calculateShedCapacity,
   calculateShedUsed,
   evaluatePlotState,
+  evaluateRainBarrel,
   getCropAverageMetrics,
   getDirtPlotCostBucks,
   getMaxSeedConversionBatches,
@@ -202,5 +204,25 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
     expect(zeroBacked.mintedGold).toBe(0);
     expect(zeroBacked.cappedGold).toBeCloseTo(2.5, 4);
     expect(zeroBacked.fallbackBucks).toBe(30);
+  });
+
+  it('evaluates Rain Barrel passive water accumulation, capacity cap, and tiers deterministically', () => {
+    const t0 = 1_700_000_000_000;
+    expect(RAIN_BARREL_TIERS).toHaveLength(3);
+
+    const empty = evaluateRainBarrel(1, t0, t0);
+    expect(empty.storedWater).toBe(0);
+    expect(empty.capacity).toBe(6);
+
+    const half = evaluateRainBarrel(1, t0, t0 + 600_000); // 10 min -> 0.5 W
+    expect(half.storedWater).toBeCloseTo(0.5, 2);
+
+    const full = evaluateRainBarrel(1, t0, t0 + 20_000_000); // far past 6 * 20m -> capped at 6 W
+    expect(full.storedWater).toBe(6);
+    expect(full.secondsToNextWater).toBe(0);
+
+    const tier3 = evaluateRainBarrel(3, t0, t0 + 900_000); // 15 min -> 1.0 W out of 12
+    expect(tier3.capacity).toBe(12);
+    expect(tier3.storedWater).toBeCloseTo(1.0, 2);
   });
 });

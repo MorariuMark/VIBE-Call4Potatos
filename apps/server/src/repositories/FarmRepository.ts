@@ -28,6 +28,7 @@ import {
   calculateShedUsed,
   doesSprinklerCoverPlot,
   evaluatePlotState,
+  evaluateRainBarrel,
   footprintsOverlap,
   getBoatCrateCount,
   getDirtPlotCostBucks,
@@ -275,6 +276,11 @@ export class FarmRepository {
 
     const { truckOrders, boatContract } = this.loadAndEnsureOrdersAndBoat(profileId, level, nowMs);
     const minigameStatus = this.loadMinigameStatus(profileId, nowMs);
+    const rainBarrel = evaluateRainBarrel(
+      Number(p.rain_barrel_tier ?? 1),
+      Number(p.rain_barrel_collected_at_ms ?? nowMs),
+      nowMs,
+    );
     const backedWaterBalance = round4(Number(p.backed_water_balance ?? 0));
     const backedWaterSpent = round4(Number(p.backed_water_spent ?? 0));
     const goldMintedTotal = round4(Number(p.gold_minted_total ?? 0));
@@ -318,6 +324,7 @@ export class FarmRepository {
       minigameRoundsToday: minigameStatus.roundsToday,
       minigameDailyCap: minigameStatus.dailyCap,
       nextMinigameAvailableAtMs: minigameStatus.nextAvailableAtMs,
+      rainBarrel,
       serverTimeMs: nowMs,
     };
   }
@@ -1841,6 +1848,13 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE profiles
+             SET rain_barrel_collected_at_ms = rain_barrel_collected_at_ms - ?
+             WHERE id = ?`,
+          )
+          .run(shiftMs, profileId);
       }
     });
 
@@ -2418,8 +2432,9 @@ export class FarmRepository {
         `INSERT INTO profiles (
           id, name, xp, level, water, backed_water_balance, backed_water_spent,
           farm_bucks, harvest_gold, gold_minted_total, pending_gold,
-          wood, shed_tier, barn_repaired, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0, 0, ?, 1, 0, ?, ?)`,
+          wood, shed_tier, barn_repaired, rain_barrel_tier, rain_barrel_collected_at_ms,
+          created_at_ms, updated_at_ms
+        ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0, 0, ?, 1, 0, 1, ?, ?, ?)`,
       )
       .run(
         profileId,
@@ -2430,6 +2445,7 @@ export class FarmRepository {
         STARTER_RESOURCES.farmBucks,
         STARTER_RESOURCES.harvestGold,
         STARTER_RESOURCES.wood,
+        nowMs,
         nowMs,
         nowMs,
       );

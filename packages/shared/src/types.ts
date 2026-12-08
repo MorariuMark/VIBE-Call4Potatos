@@ -250,7 +250,27 @@ export interface ProfileSnapshot {
   minigameRoundsToday: number;
   minigameDailyCap: number;
   nextMinigameAvailableAtMs: number | null;
+  rainBarrel: RainBarrelSnapshot;
   serverTimeMs: number;
+}
+
+export interface RainBarrelTierConfig {
+  tier: number;
+  capacity: number;
+  regenSecondsPerWater: number;
+  costBucks: number;
+  costWood: number;
+}
+
+export interface RainBarrelSnapshot {
+  tier: number;
+  maxTier: number;
+  storedWater: number;
+  capacity: number;
+  regenSecondsPerWater: number;
+  secondsToNextWater: number;
+  nextUpgradeCostBucks: number | null;
+  nextUpgradeCostWood: number | null;
 }
 
 export interface OrderItemSpec {

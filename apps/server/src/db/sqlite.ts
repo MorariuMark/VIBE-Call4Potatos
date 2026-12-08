@@ -44,6 +44,8 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       wood INTEGER NOT NULL DEFAULT 0,
       shed_tier INTEGER NOT NULL DEFAULT 1,
       barn_repaired INTEGER NOT NULL DEFAULT 0,
+      rain_barrel_tier INTEGER NOT NULL DEFAULT 1,
+      rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0,
       auto_harvest INTEGER NOT NULL DEFAULT 0,
       auto_plant_mode TEXT NOT NULL DEFAULT 'none',
       auto_plant_crop_id TEXT,
@@ -196,6 +198,12 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('gold_minted_total')) {
     db.exec('ALTER TABLE profiles ADD COLUMN gold_minted_total REAL NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('rain_barrel_tier')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN rain_barrel_tier INTEGER NOT NULL DEFAULT 1;');
+  }
+  if (!profileCols.has('rain_barrel_collected_at_ms')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0;');
   }
 
   const sprinklerCols = new Set(

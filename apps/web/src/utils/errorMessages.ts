@@ -65,6 +65,14 @@ export function formatDomainError(
       return {
         message: 'Daily mini-game limit reached (15/15). Resets at UTC midnight!',
       };
+    case 'RAIN_BARREL_NOT_READY':
+      return {
+        message: 'Rain Barrel needs at least 0.50 W before collecting!',
+      };
+    case 'RAIN_BARREL_MAX_TIER':
+      return {
+        message: 'Rain Barrel is already upgraded to max tier!',
+      };
     default:
       return {
         message: fallbackMessage || 'Action could not be completed.',

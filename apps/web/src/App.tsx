@@ -49,6 +49,7 @@ import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
+import { RainBarrelModal } from './components/RainBarrelModal.js';
 import { SprinklerModal } from './components/SprinklerModal.js';
 import { TopBar } from './components/TopBar.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
@@ -90,6 +91,7 @@ export function App() {
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
   const [wellModalOpen, setWellModalOpen] = useState(false);
+  const [rainBarrelModalOpen, setRainBarrelModalOpen] = useState(false);
   const [marketModalOpen, setMarketModalOpen] = useState(false);
   const [woodpileModalOpen, setWoodpileModalOpen] = useState(false);
   const [autoFarmModalOpen, setAutoFarmModalOpen] = useState(false);
@@ -551,17 +553,30 @@ export function App() {
     setSelectedSprinklerId(sprinklerId);
   }, []);
 
-  const handleWellClick = useCallback(() => {
+  const closeAllModals = useCallback(() => {
+    setSelectedPlotId(null);
+    setSelectedSprinklerId(null);
+    setWellModalOpen(false);
+    setRainBarrelModalOpen(false);
     setFarmModalTab(null);
     setDevModalOpen(false);
-    setSelectedPlotId(null);
     setMarketModalOpen(false);
     setWoodpileModalOpen(false);
     setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
     setBoatDockOpen(false);
-    setWellModalOpen(true);
   }, []);
+
+  const handleWellClick = useCallback(() => {
+    closeAllModals();
+    setWellModalOpen(true);
+  }, [closeAllModals]);
+
+  const handleOpenRainBarrel = useCallback(() => {
+    closeAllModals();
+    setRainBarrelModalOpen(true);
+    managerRef.current?.performFarmerAction('rain_barrel', 'water', true);
+  }, [closeAllModals]);
 
   const handleEditSelectPlacement = useCallback(
     (placementId: string | null) => {
@@ -673,6 +688,7 @@ export function App() {
     if (
       !selectedPlotId &&
       !wellModalOpen &&
+      !rainBarrelModalOpen &&
       !marketModalOpen &&
       !woodpileModalOpen &&
       !orderBoardOpen &&
@@ -690,60 +706,36 @@ export function App() {
     orderBoardOpen,
     selectedPlotId,
     wellModalOpen,
+    rainBarrelModalOpen,
     woodpileModalOpen,
   ]);
 
   const handleOpenBarn = useCallback(() => {
-    setSelectedPlotId(null);
-    setWellModalOpen(false);
-    setDevModalOpen(false);
-    setMarketModalOpen(false);
-    setWoodpileModalOpen(false);
-    setAutoFarmModalOpen(false);
-    setOrderBoardOpen(false);
-    setBoatDockOpen(false);
+    closeAllModals();
     setFarmModalTab('barn');
     managerRef.current?.performFarmerAction('brokenBarn', 'open', true);
-  }, []);
-  const handleOpenFarmTab = useCallback((tab: 'shop' | 'shed' | 'barn') => {
-    setSelectedPlotId(null);
-    setWellModalOpen(false);
-    setDevModalOpen(false);
-    setMarketModalOpen(false);
-    setWoodpileModalOpen(false);
-    setAutoFarmModalOpen(false);
-    setOrderBoardOpen(false);
-    setBoatDockOpen(false);
-    setFarmModalTab(tab);
-  }, []);
+  }, [closeAllModals]);
+  const handleOpenFarmTab = useCallback(
+    (tab: 'shop' | 'shed' | 'barn') => {
+      closeAllModals();
+      setFarmModalTab(tab);
+    },
+    [closeAllModals],
+  );
   const handleOpenShed = useCallback(() => {
     handleOpenFarmTab('shed');
     managerRef.current?.performFarmerAction('shed', 'open', true);
   }, [handleOpenFarmTab]);
   const handleOpenMarket = useCallback(() => {
-    setSelectedPlotId(null);
-    setWellModalOpen(false);
-    setFarmModalTab(null);
-    setDevModalOpen(false);
-    setWoodpileModalOpen(false);
-    setAutoFarmModalOpen(false);
-    setOrderBoardOpen(false);
-    setBoatDockOpen(false);
+    closeAllModals();
     setMarketModalOpen(true);
     managerRef.current?.performFarmerAction('market', 'market', true);
-  }, []);
+  }, [closeAllModals]);
   const handleOpenWoodpile = useCallback(() => {
-    setSelectedPlotId(null);
-    setWellModalOpen(false);
-    setFarmModalTab(null);
-    setDevModalOpen(false);
-    setMarketModalOpen(false);
-    setAutoFarmModalOpen(false);
-    setOrderBoardOpen(false);
-    setBoatDockOpen(false);
+    closeAllModals();
     setWoodpileModalOpen(true);
     managerRef.current?.performFarmerAction('woodpile', 'open', true);
-  }, []);
+  }, [closeAllModals]);
   const handleOpenOrderBoard = useCallback((target: 'orderBoard' | 'deliveryTruck' = 'orderBoard') => {
     setSelectedPlotId(null);
     setWellModalOpen(false);
@@ -817,6 +809,7 @@ export function App() {
       onToast: showToast,
       onStarterPlotClick: handleStarterPlotClick,
       onWellClick: handleWellClick,
+      onRainBarrelClick: handleOpenRainBarrel,
       onForestTreeClick: handleForestTreeClick,
       onBarnClick: handleOpenBarn,
       onShedClick: handleOpenShed,
@@ -853,6 +846,7 @@ export function App() {
     handleOpenBoatDock,
     handleOpenMarket,
     handleOpenOrderBoard,
+    handleOpenRainBarrel,
     handleOpenShed,
     handleOpenWoodpile,
     handlePresetChanged,
@@ -1542,6 +1536,7 @@ export function App() {
                 onOpenFarmModal={handleOpenFarmTab}
                 onOpenMarket={handleOpenMarket}
                 onOpenWell={handleWellClick}
+                onOpenRainBarrel={handleOpenRainBarrel}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenAutoFarm={() => {
@@ -1723,6 +1718,31 @@ export function App() {
                   showToast(err instanceof Error ? err.message : 'Failed to credit mini-game');
                   return null;
                 }
+              }}
+            />
+          )}
+
+          {profile && rainBarrelModalOpen && (
+            <RainBarrelModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setRainBarrelModalOpen(false)}
+              onCollect={() => {
+                void runAction(async () => {
+                  const res = await apiClient.collectRainBarrel(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  pushFloatingReward(`+${res.waterCollected.toFixed(2)} W`, 'water', 42, 42);
+                  showToast(`Collected +${res.waterCollected.toFixed(2)} Free Water from Rain Barrel!`);
+                });
+              }}
+              onUpgrade={() => {
+                void runAction(async () => {
+                  const res = await apiClient.upgradeRainBarrel(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Upgraded Rain Barrel to Tier ${res.profile.rainBarrel.tier}!`);
+                });
               }}
             />
           )}

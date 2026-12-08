@@ -16,6 +16,7 @@ interface TopBarProps {
   onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn') => void;
   onOpenMarket: () => void;
   onOpenWell: () => void;
+  onOpenRainBarrel: () => void;
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenAutoFarm: () => void;
@@ -69,6 +70,7 @@ export function TopBar({
   onOpenFarmModal,
   onOpenMarket,
   onOpenWell,
+  onOpenRainBarrel,
   onOpenOrderBoard,
   onOpenBoatDock,
   onOpenAutoFarm,
@@ -251,6 +253,17 @@ export function TopBar({
           className="zone-chip pixel-font px-2 py-1 font-bold shadow"
         >
           💧 Well
+        </button>
+        <button
+          type="button"
+          data-testid="open-rain-barrel-btn"
+          onClick={onOpenRainBarrel}
+          title="Rain Barrel (Passive Free Water)"
+          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+            profile.rainBarrel.storedWater >= 1.0 ? 'border-[#3594f2]' : ''
+          }`}
+        >
+          🛢️ {profile.rainBarrel.storedWater.toFixed(1)}W
         </button>
         <button
           type="button"

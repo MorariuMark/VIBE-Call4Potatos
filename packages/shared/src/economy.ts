@@ -1,4 +1,12 @@
-import type { CropConfig, CropId, PlotCropStage, SeedStack, ShedUpgradeTier } from './types.js';
+import type {
+  CropConfig,
+  CropId,
+  PlotCropStage,
+  RainBarrelSnapshot,
+  RainBarrelTierConfig,
+  SeedStack,
+  ShedUpgradeTier,
+} from './types.js';
 
 export const MAX_GOLD_PER_WATER = 2.18;
 
@@ -174,6 +182,41 @@ export const SHED_UPGRADE_TIERS: ShedUpgradeTier[] = [
   { tier: 4, capacity: 130, costBucks: 950, costWood: 85 },
   { tier: 5, capacity: 200, costBucks: 2200, costWood: 140 },
 ];
+
+export const RAIN_BARREL_TIERS: RainBarrelTierConfig[] = [
+  { tier: 1, capacity: 6, regenSecondsPerWater: 1200, costBucks: 0, costWood: 0 },
+  { tier: 2, capacity: 9, regenSecondsPerWater: 1020, costBucks: 120, costWood: 15 },
+  { tier: 3, capacity: 12, regenSecondsPerWater: 900, costBucks: 320, costWood: 35 },
+];
+
+export function evaluateRainBarrel(
+  tier: number,
+  lastCollectedAtMs: number,
+  nowMs: number,
+): RainBarrelSnapshot {
+  const cfg = RAIN_BARREL_TIERS.find((t) => t.tier === tier) ?? RAIN_BARREL_TIERS[0];
+  const nextTier = RAIN_BARREL_TIERS.find((t) => t.tier === cfg.tier + 1) ?? null;
+  const elapsedSec = Math.max(0, (nowMs - lastCollectedAtMs) / 1000);
+  const rawStored = Math.min(cfg.capacity, elapsedSec / cfg.regenSecondsPerWater);
+  const storedWater = Math.min(cfg.capacity, Math.floor(rawStored * 100) / 100);
+
+  let secondsToNextWater = 0;
+  if (storedWater < cfg.capacity) {
+    const frac = rawStored - Math.floor(rawStored);
+    secondsToNextWater = Math.max(1, Math.ceil((1 - frac) * cfg.regenSecondsPerWater));
+  }
+
+  return {
+    tier: cfg.tier,
+    maxTier: RAIN_BARREL_TIERS.length,
+    storedWater,
+    capacity: cfg.capacity,
+    regenSecondsPerWater: cfg.regenSecondsPerWater,
+    secondsToNextWater,
+    nextUpgradeCostBucks: nextTier ? nextTier.costBucks : null,
+    nextUpgradeCostWood: nextTier ? nextTier.costWood : null,
+  };
+}
 
 export const WOODPILE_CAPACITY = 200;
 

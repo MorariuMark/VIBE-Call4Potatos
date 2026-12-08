@@ -153,6 +153,15 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(score !== undefined ? { roundId, score } : { roundId }),
     }),
+  collectRainBarrel: (id: string) =>
+    request<{ profile: ProfileSnapshot; waterCollected: number }>(
+      `/api/profiles/${id}/rain-barrel/collect`,
+      { method: 'POST' },
+    ),
+  upgradeRainBarrel: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/rain-barrel/upgrade`, {
+      method: 'POST',
+    }),
   updateAutoFarmSettings: (id: string, settings: UpdateAutoFarmRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/auto-farm`, {
       method: 'PATCH',

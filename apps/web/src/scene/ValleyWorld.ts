@@ -488,6 +488,40 @@ export function buildValleyWorld(
     worldGroup.add(cl);
   }
 
+  // Wooden Rain Barrel beside Farmhouse (passive free water collector)
+  {
+    const rbGroup = new THREE.Group();
+    rbGroup.position.set(housePos.x + 3.6, 0, housePos.z + 1.4);
+    const barrelBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.48, 1.05, 10),
+      porchWoodMat,
+    );
+    barrelBody.position.y = 0.525;
+    barrelBody.castShadow = true;
+    barrelBody.receiveShadow = true;
+    barrelBody.userData = { clickType: 'rain_barrel' };
+    outlines.addOutline(barrelBody, 1.04);
+    rbGroup.add(barrelBody);
+
+    for (const bandY of [0.25, 0.8]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.54, 0.09, 10), metalMat);
+      band.position.y = bandY;
+      band.userData = { clickType: 'rain_barrel' };
+      rbGroup.add(band);
+    }
+
+    const barrelWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.49, 0.49, 0.06, 10),
+      toonMat({ color: 0x3594f2 }),
+    );
+    barrelWater.position.y = 1.03;
+    barrelWater.userData = { clickType: 'rain_barrel' };
+    rbGroup.add(barrelWater);
+
+    clickTargets.push(barrelBody, barrelWater);
+    worldGroup.add(rbGroup);
+  }
+
   // =========================================================================
   // 2. GRID-SNAPPED CENTRAL STONE WELL (2x2 tiles, Clickable Mini-Game Hub)
   // =========================================================================
