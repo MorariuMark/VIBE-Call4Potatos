@@ -36,6 +36,11 @@ import { BoatDockModal } from './components/BoatDockModal.js';
 import { DevProfileInspector } from './components/DevProfileInspector.js';
 import { EditModeBar } from './components/EditModeBar.js';
 import { FarmModal } from './components/FarmModal.js';
+import {
+  FloatingRewardsLayer,
+  type FloatingRewardItem,
+  type FloatingRewardTone,
+} from './components/FloatingRewardsLayer.js';
 import { FpsCounter } from './components/FpsCounter.js';
 import { GraphicsDrawer } from './components/GraphicsDrawer.js';
 import { Hotbar } from './components/Hotbar.js';
@@ -109,6 +114,8 @@ export function App() {
   );
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
   const audioRef = useRef<FarmAudioEngine | null>(null);
+  const [floatingRewards, setFloatingRewards] = useState<FloatingRewardItem[]>([]);
+  const rewardIdRef = useRef(1);
 
   const profileRef = useRef<ProfileSnapshot | null>(null);
   profileRef.current = profile;
@@ -158,6 +165,19 @@ export function App() {
       setToast(null);
     }, 2200);
   }, []);
+
+  const pushFloatingReward = useCallback(
+    (text: string, tone: FloatingRewardTone, xPct = 50, yPct = 44) => {
+      const id = rewardIdRef.current++;
+      const jitterX = Math.max(15, Math.min(85, xPct + ((id % 3) - 1) * 5));
+      const jitterY = Math.max(18, Math.min(72, yPct + ((id % 2) === 0 ? -3 : 2)));
+      setFloatingRewards((prev) => [...prev.slice(-8), { id, text, tone, xPct: jitterX, yPct: jitterY }]);
+      window.setTimeout(() => {
+        setFloatingRewards((prev) => prev.filter((item) => item.id !== id));
+      }, 1400);
+    },
+    [],
+  );
 
   const syncWorldToSnapshot = useCallback((snap: ProfileSnapshot) => {
     const mgr = managerRef.current;
@@ -492,6 +512,8 @@ export function App() {
           const res = await apiClient.chopTree(snap.id, task.treeId);
           applySnapshot(res.profile);
           audioRef.current?.playChop();
+          pushFloatingReward(`+${res.woodGained} Wood`, 'wood', 30, 42);
+          pushFloatingReward(`+8 XP`, 'xp', 36, 48);
           managerRef.current?.releaseFarmerAction(task.treeId);
           showToast(`Chopped +${res.woodGained} Wood! (+8 XP, respawns in 15m)`);
         });
@@ -1008,6 +1030,7 @@ export function App() {
         {/* Game Viewport Container: ALL HUD & Modal overlays live strictly inside this box */}
         <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden lg:rounded-xl lg:border-2 lg:border-[#3d210f]">
           <div ref={canvasHostRef} className="absolute inset-0 w-full h-full" />
+          <FloatingRewardsLayer items={floatingRewards} />
           <FpsCounter stats={perfStats} />
 
           {(!sceneReady || !profile) && (
@@ -1291,6 +1314,13 @@ export function App() {
                   const res = await apiClient.harvestPlot(profile.id, plotId);
                   applySnapshot(res.profile);
                   audioRef.current?.playHarvest();
+                  pushFloatingReward(
+                    `+${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}`,
+                    'crop',
+                    44,
+                    46,
+                  );
+                  pushFloatingReward(`+${res.harvested.xpGained} XP`, 'xp', 54, 42);
                   managerRef.current?.performFarmerAction(plotId, 'harvest', true);
                   showToast(
                     `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
@@ -1350,6 +1380,9 @@ export function App() {
                 try {
                   const res = await apiClient.completeWellMinigame(profile.id, roundId, score);
                   applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  pushFloatingReward(`+${res.waterGained.toFixed(2)} W`, 'water', 46, 40);
+                  pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 56, 44);
                   managerRef.current?.performFarmerAction('well', 'water', true);
                   showToast(`Well Mini-Game: +${res.waterGained.toFixed(2)} W & +${res.bucksGained} B!`);
                   return { waterGained: res.waterGained, bucksGained: res.bucksGained };
@@ -1380,6 +1413,12 @@ export function App() {
                   const res = await apiClient.sellCrop(profile.id, cropId, qty, currency);
                   applySnapshot(res.profile);
                   audioRef.current?.playCoin();
+                  const cropCfg = CROP_CONFIGS[cropId];
+                  if (currency === 'gold') {
+                    pushFloatingReward(`+${(qty * cropCfg.sellGoldPerUnit).toFixed(2)} HG`, 'gold', 52, 42);
+                  } else {
+                    pushFloatingReward(`+${qty * cropCfg.sellBucksPerUnit} B`, 'bucks', 52, 42);
+                  }
                   managerRef.current?.performFarmerAction('market', 'market', true);
                   showToast(
                     `Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`,
@@ -1401,6 +1440,11 @@ export function App() {
                   applySnapshot(res.profile);
                   if (res.truckDeparted) {
                     audioRef.current?.playOrderComplete();
+                    pushFloatingReward(`+${res.rewardBucks} B`, 'bucks', 46, 42);
+                    if (res.rewardGold > 0) {
+                      pushFloatingReward(`+${res.rewardGold.toFixed(2)} HG`, 'gold', 56, 38);
+                    }
+                    pushFloatingReward(`+${res.rewardXp} XP`, 'xp', 50, 48);
                     managerRef.current?.triggerTruckDeparture();
                     const goldMsg =
                       res.rewardGold > 0 ? ` +${res.rewardGold.toFixed(2)} HG` : '';
@@ -1436,6 +1480,10 @@ export function App() {
                   applySnapshot(res.profile);
                   if (res.boatDeparted) {
                     audioRef.current?.playOrderComplete();
+                    pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 46, 42);
+                    if (res.goldGained > 0) {
+                      pushFloatingReward(`+${res.goldGained.toFixed(2)} HG`, 'gold', 56, 38);
+                    }
                     managerRef.current?.triggerBoatDeparture();
                     const goldMsg =
                       res.goldGained > 0 ? ` +${res.goldGained.toFixed(2)} HG` : '';
@@ -1443,6 +1491,8 @@ export function App() {
                       `Cargo boat sailed! +${res.bucksGained} B${goldMsg} +${res.xpGained} XP`,
                     );
                   } else if (res.crateFilled) {
+                    audioRef.current?.playCoin();
+                    pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 50, 44);
                     showToast(
                       `Crate #${res.crateIndex + 1} filled! +${res.bucksGained} B +${res.xpGained} XP`,
                     );

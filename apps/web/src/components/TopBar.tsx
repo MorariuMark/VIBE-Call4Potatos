@@ -1,4 +1,5 @@
 import type { ProfileSnapshot, TimeOfDay } from '@valleyyield/shared';
+import { useEffect, useRef, useState } from 'react';
 
 interface TopBarProps {
   profile: ProfileSnapshot;
@@ -64,6 +65,32 @@ export function TopBar({
   onToggleEditMode,
 }: TopBarProps) {
   const dial = DIAL_STYLES[timeOfDay];
+  const prevRef = useRef({
+    water: profile.water,
+    wood: profile.wood,
+    farmBucks: profile.farmBucks,
+    harvestGold: profile.harvestGold,
+  });
+  const [pop, setPop] = useState<{ water?: boolean; wood?: boolean; bucks?: boolean; gold?: boolean }>({});
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    const nextPop: { water?: boolean; wood?: boolean; bucks?: boolean; gold?: boolean } = {};
+    if (profile.water > prev.water + 1e-6) nextPop.water = true;
+    if (profile.wood > prev.wood) nextPop.wood = true;
+    if (profile.farmBucks > prev.farmBucks) nextPop.bucks = true;
+    if (profile.harvestGold > prev.harvestGold + 1e-6) nextPop.gold = true;
+    prevRef.current = {
+      water: profile.water,
+      wood: profile.wood,
+      farmBucks: profile.farmBucks,
+      harvestGold: profile.harvestGold,
+    };
+    if (Object.keys(nextPop).length === 0) return;
+    setPop(nextPop);
+    const id = window.setTimeout(() => setPop({}), 450);
+    return () => window.clearTimeout(id);
+  }, [profile.water, profile.wood, profile.farmBucks, profile.harvestGold]);
 
   return (
     <div
@@ -97,7 +124,10 @@ export function TopBar({
           </div>
 
           <div className="wood-inner px-2 py-0.5 flex items-center justify-between gap-2">
-            <span data-testid="hud-water" className="pixel-font text-[9px] sm:text-[10px] text-[#2864b8] font-bold">
+            <span
+              data-testid="hud-water"
+              className={`pixel-font text-[9px] sm:text-[10px] text-[#2864b8] font-bold ${pop.water ? 'hud-pop' : ''}`}
+            >
               💧 {profile.water.toFixed(1)} W
             </span>
             <button
@@ -105,7 +135,7 @@ export function TopBar({
               data-testid="hud-wood"
               onClick={onOpenWoodpile}
               title="Open Woodpile Storage"
-              className="pixel-font text-[9px] sm:text-[10px] text-[#593310] font-bold hover:brightness-110 cursor-pointer"
+              className={`pixel-font text-[9px] sm:text-[10px] text-[#593310] font-bold hover:brightness-110 cursor-pointer ${pop.wood ? 'hud-pop' : ''}`}
             >
               🪵 {profile.wood}/{profile.woodpileCapacity}
             </button>
@@ -114,13 +144,19 @@ export function TopBar({
       </div>
 
       <div className="wood-panel px-2 py-1 flex items-center gap-1.5 text-[9px] sm:text-[10px]">
-        <div className="wood-inner px-1.5 py-0.5 flex items-center gap-1" title="Farm Bucks (Soft)">
+        <div
+          className={`wood-inner px-1.5 py-0.5 flex items-center gap-1 ${pop.bucks ? 'hud-pop' : ''}`}
+          title="Farm Bucks (Soft)"
+        >
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#5ec746] border border-[#245916]" />
           <span data-testid="hud-bucks" className="pixel-font text-[#2c591a] font-bold">
             {profile.farmBucks} B
           </span>
         </div>
-        <div className="wood-inner px-1.5 py-0.5 flex items-center gap-1" title="Harvest Gold (Hard)">
+        <div
+          className={`wood-inner px-1.5 py-0.5 flex items-center gap-1 ${pop.gold ? 'hud-pop' : ''}`}
+          title="Harvest Gold (Hard)"
+        >
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#ffd447] border border-[#995c14]" />
           <span data-testid="hud-gold" className="pixel-font text-[#73420a] font-bold">
             {profile.harvestGold.toFixed(2)} HG
