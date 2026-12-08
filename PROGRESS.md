@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: P0.2
+## Next Task: P1.1
 
 ## Current Status
-- **Active Phase:** Phase 0 — Foundation, Exploit Fixes & Test Harness
+- **Active Phase:** Phase 1 — Game Feel & Clarity
 - **Plan Reference:** `GAMEPLAY_PLAN.md`
-- **Last Verified Commit:** Pending P0.1 baseline
+- **Last Verified Commit:** `phase-0-complete`
 
 ## Existing Implemented Features (Pre-Plan Audit)
 - 3D stylized valley (`ValleyWorld.ts`, `ValleySceneManager.ts`, toon shading, outlines, day/sunset/night, sticker farmer) + wooden HUD + graphics filter drawer.
@@ -17,19 +17,21 @@
 - Dev Profile Inspector gated behind `NODE_ENV=development` and `DEV_TOOLS=true`.
 
 ## Bug Queue
-- [ ] P0 BUG-001: Infinite free water exploit — `rain_catcher` and `well_pump` fake loaders credit Water without gameplay, and `completeWellMinigame` lacks round tokens, min duration, daily cap, cooldown, and game whitelist (addressed in P0.2).
-- [ ] P1 BUG-002: Hard-coded `"Cap: 0 / 15 Today"` label in `WellMinigameModal.tsx` (addressed in P0.2).
-- [ ] P1 BUG-003: `zones/unlock` missing `zoneId` and invalid boat `crateIndex` return HTTP 200 `{ error: ... }` instead of HTTP 400 (addressed in P0.3).
+- [x] P0 BUG-001: Infinite free water exploit — `rain_catcher` and `well_pump` fake loaders credit Water without gameplay, and `completeWellMinigame` lacks round tokens, min duration, daily cap, cooldown, and game whitelist (fixed in P0.2 `b619566`).
+- [x] P1 BUG-002: Hard-coded `"Cap: 0 / 15 Today"` label in `WellMinigameModal.tsx` (fixed in P0.2 `b619566`).
+- [x] P1 BUG-003: `zones/unlock` missing `zoneId` and invalid boat `crateIndex` return HTTP 200 `{ error: ... }` instead of HTTP 400 (fixed in P0.3 `b8e6738`).
 - [ ] P2 BUG-004: Hotbar hard-codes 3 seed types instead of showing all unlocked seeds (addressed in P1.6).
+- [x] P1 BUG-005: `FarmerStickerAvatar` and `crowShooterSvgs` `blob:` URLs revoked before decode under React StrictMode, emitting `ERR_FILE_NOT_FOUND` console errors (fixed in P0.5 `0bd8c35`).
+- [ ] P2 BUG-006: Toast banner (`top-16 z-50`) temporarily overlaps TopBar / modal headers on `390x844` mobile when active (found in Phase 0 Bug Bash; address in P1.7).
 
 ## Task Checklist
 ### Phase 0 — Foundation, Exploit Fixes & Test Harness
-- [ ] P0.1 Git baseline + PROGRESS resync + `/api/health` milestone bump
-- [ ] P0.2 Minigame session security (`start`/`complete`, round token, min duration, 15/day cap, 45s cooldown, disable stub loaders)
-- [ ] P0.3 API input hardening (400 via `DomainError`, strict numeric/ID validation)
-- [ ] P0.4 Injectable RNG + clock (`ServerRuntime`, deterministic tests, ban `Math.random` in server)
-- [ ] P0.5 Playwright local E2E harness (`PLAYWRIGHT_BROWSERS_PATH=0`, console-error guard, smoke tests, README)
-- [ ] P0.6 Bug Bash 0 + `phase-0-complete` tag
+- [x] P0.1 Git baseline + PROGRESS resync + `/api/health` milestone bump (`cdcd4ef`)
+- [x] P0.2 Minigame session security (`start`/`complete`, round token, min duration, 15/day cap, 45s cooldown, disable stub loaders) (`b619566`)
+- [x] P0.3 API input hardening (400 via `DomainError`, strict numeric/ID validation) (`b8e6738`)
+- [x] P0.4 Injectable RNG + clock (`ServerRuntime`, deterministic tests, ban `Math.random` in server) (`6827d44`)
+- [x] P0.5 Playwright local E2E harness (`PLAYWRIGHT_BROWSERS_PATH=0`, console-error guard, smoke tests, README) (`0bd8c35`)
+- [x] P0.6 Bug Bash 0 + mobile Well modal grid fix + `phase-0-complete` tag
 
 ### Phase 1 — Game Feel & Clarity
 - [ ] P1.1 Audio engine (procedural WebAudio SFX, ambient, music, settings)

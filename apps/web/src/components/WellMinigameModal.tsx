@@ -326,7 +326,7 @@ export function WellMinigameModal({
             onFinishRound={handleFinishActiveRound}
           />
         ) : (
-          <div className="wood-inner p-2.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="wood-inner p-2.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 auto-rows-max gap-2.5">
             {MINIGAME_THUMBS.map((game) => {
               const playableId = game.playableId;
               const isDisabled = Boolean(game.comingSoon || !playableId || blocked);
