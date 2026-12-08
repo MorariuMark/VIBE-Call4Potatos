@@ -153,6 +153,21 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       next_arrival_at_ms INTEGER,
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS minigame_rounds (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      game_id TEXT NOT NULL,
+      started_at_ms INTEGER NOT NULL,
+      completed_at_ms INTEGER,
+      score INTEGER,
+      water_gained REAL NOT NULL DEFAULT 0,
+      bucks_gained INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_minigame_rounds_profile_completed
+      ON minigame_rounds(profile_id, completed_at_ms);
   `);
 
   const profileCols = new Set(

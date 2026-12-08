@@ -193,6 +193,25 @@ export interface SprinklerSnapshot {
   insufficientWater: boolean;
 }
 
+export type PlayableMinigameId =
+  | 'crow_scare'
+  | 'whack_a_mole'
+  | 'farm_memory'
+  | 'crop_crush';
+
+export interface StartMinigameResponse {
+  roundId: string;
+  gameId: PlayableMinigameId;
+  startedAtMs: number;
+  minDurationSeconds: number;
+}
+
+export interface CompleteMinigameResponse {
+  profile: ProfileSnapshot;
+  waterGained: number;
+  bucksGained: number;
+}
+
 export interface ProfileSnapshot {
   id: string;
   name: string;
@@ -220,6 +239,9 @@ export interface ProfileSnapshot {
   inventory: Record<string, number>;
   truckOrders: TruckOrderSnapshot[];
   boatContract: BoatContractSnapshot;
+  minigameRoundsToday: number;
+  minigameDailyCap: number;
+  nextMinigameAvailableAtMs: number | null;
   serverTimeMs: number;
 }
 

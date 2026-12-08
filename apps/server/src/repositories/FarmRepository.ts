@@ -9,6 +9,8 @@ import {
   CROP_CONFIGS,
   FARM_ZONES,
   FOREST_WOOD_CONFIG,
+  MINIGAME_DAILY_CAP,
+  MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
   ORDER_BUYER_NAMES,
   SHED_UPGRADE_TIERS,
@@ -29,6 +31,7 @@ import {
   getDirtPlotCostBucks,
   getItemBaseValues,
   getOrderBoardSlotCount,
+  getUtcDayBoundsMs,
   isPlacementInsideZone,
   levelForXp,
   nextLevelXpForLevel,
@@ -131,6 +134,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM ledger_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM truck_orders WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM boat_contracts WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM minigame_rounds WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -259,6 +263,7 @@ export class FarmRepository {
     const autoPlantCropId = p.auto_plant_crop_id ? (String(p.auto_plant_crop_id) as CropId) : null;
 
     const { truckOrders, boatContract } = this.loadAndEnsureOrdersAndBoat(profileId, level, nowMs);
+    const minigameStatus = this.loadMinigameStatus(profileId, nowMs);
 
     return {
       id: String(p.id),
@@ -287,6 +292,9 @@ export class FarmRepository {
       inventory,
       truckOrders,
       boatContract,
+      minigameRoundsToday: minigameStatus.roundsToday,
+      minigameDailyCap: minigameStatus.dailyCap,
+      nextMinigameAvailableAtMs: minigameStatus.nextAvailableAtMs,
       serverTimeMs: nowMs,
     };
   }
@@ -1666,49 +1674,6 @@ export class FarmRepository {
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
-  completeWellMinigame(
-    profileId: string,
-    gameId: string,
-    score?: number,
-    nowMs = Date.now(),
-  ): { snapshot: ProfileSnapshot; waterGained: number; bucksGained: number } {
-    const hasScore = typeof score === 'number' && Number.isFinite(score);
-    const clampedScore = hasScore ? Math.max(0, Math.min(40, Math.floor(score))) : undefined;
-    // Server-authoritative reward clamped strictly within SPEC Tier-1 <= 0.80 W/view solvency bound
-    const waterGained =
-      clampedScore !== undefined
-        ? round4(0.55 + Math.min(0.2, clampedScore * 0.01))
-        : 0.6;
-    const bucksGained =
-      clampedScore !== undefined ? 5 + Math.min(7, Math.floor(clampedScore / 3)) : 5;
-
-    runImmediateTransaction(this.db, () => {
-      const p = this.requireProfileRow(profileId);
-      const nextWater = round4(Number(p.water) + waterGained);
-      this.db
-        .prepare(
-          'UPDATE profiles SET water = ?, farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?',
-        )
-        .run(nextWater, bucksGained, nowMs, profileId);
-      this.insertLedger(
-        profileId,
-        'well_minigame',
-        waterGained,
-        bucksGained,
-        0,
-        0,
-        clampedScore !== undefined ? { gameId, score: clampedScore } : { gameId },
-        nowMs,
-      );
-    });
-
-    return {
-      snapshot: this.getProfileSnapshot(profileId, nowMs),
-      waterGained,
-      bucksGained,
-    };
-  }
-
   devPatchProfile(
     profileId: string,
     patch: DevPatchProfileRequest,
@@ -2441,6 +2406,40 @@ export class FarmRepository {
     }
 
     this.ensureOrdersAndBoatInternal(profileId, STARTER_RESOURCES.level, nowMs);
+  }
+
+  private loadMinigameStatus(
+    profileId: string,
+    nowMs: number,
+  ): { roundsToday: number; dailyCap: number; nextAvailableAtMs: number | null } {
+    const { startMs, endMs } = getUtcDayBoundsMs(nowMs);
+    const countRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM minigame_rounds
+         WHERE profile_id = ? AND completed_at_ms IS NOT NULL
+           AND completed_at_ms >= ? AND completed_at_ms < ?`,
+      )
+      .get(profileId, startMs, endMs) as { cnt?: number } | undefined;
+
+    const lastRow = this.db
+      .prepare(
+        `SELECT MAX(completed_at_ms) AS last_ms
+         FROM minigame_rounds
+         WHERE profile_id = ? AND completed_at_ms IS NOT NULL`,
+      )
+      .get(profileId) as { last_ms?: number | null } | undefined;
+
+    const lastCompletedMs =
+      lastRow?.last_ms !== null && lastRow?.last_ms !== undefined ? Number(lastRow.last_ms) : null;
+    const cooldownUntilMs =
+      lastCompletedMs !== null ? lastCompletedMs + MINIGAME_COOLDOWN_SECONDS * 1000 : null;
+    return {
+      roundsToday: Number(countRow?.cnt ?? 0),
+      dailyCap: MINIGAME_DAILY_CAP,
+      nextAvailableAtMs:
+        cooldownUntilMs !== null && cooldownUntilMs > nowMs ? cooldownUntilMs : null,
+    };
   }
 
   private requireProfileRow(profileId: string): Record<string, unknown> {

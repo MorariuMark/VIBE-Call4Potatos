@@ -14,6 +14,9 @@ import { CropCrushSound } from './CropCrushSound.js';
 interface CropCrushGameProps {
   onBackToWell: () => void;
   onFinishRound: (score: number) => Promise<MinigameRewardResult | null> | void;
+  onStartNewRound?: () => Promise<boolean>;
+  cooldownSeconds?: number;
+  capReached?: boolean;
 }
 
 interface FloatingPopup {
@@ -60,7 +63,13 @@ function saveBestScore(score: number): number {
   return next;
 }
 
-export function CropCrushGame({ onBackToWell, onFinishRound }: CropCrushGameProps) {
+export function CropCrushGame({
+  onBackToWell,
+  onFinishRound,
+  onStartNewRound,
+  cooldownSeconds = 0,
+  capReached = false,
+}: CropCrushGameProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<CropCrushScene | null>(null);
   const soundRef = useRef<CropCrushSound | null>(null);
@@ -311,13 +320,28 @@ export function CropCrushGame({ onBackToWell, onFinishRound }: CropCrushGameProp
               <div className="flex gap-2 mt-1">
                 <button
                   type="button"
+                  disabled={capReached || cooldownSeconds > 0 || claiming}
                   onClick={() => {
-                    setEnvId(pickRandomEnv());
-                    setRoundKey((k) => k + 1);
+                    void (async () => {
+                      if (onStartNewRound) {
+                        const ok = await onStartNewRound();
+                        if (!ok) return;
+                      }
+                      setEnvId(pickRandomEnv());
+                      setRoundKey((k) => k + 1);
+                    })();
                   }}
-                  className="pixel-btn pixel-font px-3 py-1.5 text-xs font-bold"
+                  className={`pixel-btn pixel-font px-3 py-1.5 text-xs font-bold ${
+                    capReached || cooldownSeconds > 0 || claiming
+                      ? 'opacity-50 cursor-not-allowed'
+                      : ''
+                  }`}
                 >
-                  PLAY AGAIN
+                  {capReached
+                    ? 'CAP REACHED'
+                    : cooldownSeconds > 0
+                      ? `WAIT ${cooldownSeconds}s`
+                      : 'PLAY AGAIN'}
                 </button>
                 <button
                   type="button"

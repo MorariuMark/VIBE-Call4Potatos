@@ -23,6 +23,9 @@ export interface MinigameRewardResult {
 interface CrowShooterGameProps {
   onBackToWell: () => void;
   onFinishRound: (score: number) => Promise<MinigameRewardResult | null> | void;
+  onStartNewRound?: () => Promise<boolean>;
+  cooldownSeconds?: number;
+  capReached?: boolean;
 }
 
 interface FloatingPopup {
@@ -56,7 +59,13 @@ function saveBestScore(score: number): number {
   return next;
 }
 
-export function CrowShooterGame({ onBackToWell, onFinishRound }: CrowShooterGameProps) {
+export function CrowShooterGame({
+  onBackToWell,
+  onFinishRound,
+  onStartNewRound,
+  cooldownSeconds = 0,
+  capReached = false,
+}: CrowShooterGameProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<CrowShooterScene | null>(null);
@@ -325,7 +334,11 @@ export function CrowShooterGame({ onBackToWell, onFinishRound }: CrowShooterGame
     [pushPopup, updateAimFromClient],
   );
 
-  const handlePlayAgain = useCallback(() => {
+  const handlePlayAgain = useCallback(async () => {
+    if (onStartNewRound) {
+      const ok = await onStartNewRound();
+      if (!ok) return;
+    }
     const freshRifle = createRifleState();
     rifleRef.current = freshRifle;
     setRifle(freshRifle);
@@ -340,7 +353,7 @@ export function CrowShooterGame({ onBackToWell, onFinishRound }: CrowShooterGame
     setPopups([]);
     sceneRef.current?.reset();
     setRoundNonce((n) => n + 1);
-  }, []);
+  }, [onStartNewRound]);
 
   const aimNormX = (aimPct.x - 50) / 50;
   const aimNormY = (aimPct.y - 50) / 50;
@@ -608,10 +621,19 @@ export function CrowShooterGame({ onBackToWell, onFinishRound }: CrowShooterGame
                 <button
                   type="button"
                   data-testid="crow-play-again-btn"
-                  onClick={handlePlayAgain}
-                  className="zone-chip active pixel-font px-3 py-1.5 text-[10.5px] font-bold"
+                  disabled={capReached || cooldownSeconds > 0 || rewardPending}
+                  onClick={() => void handlePlayAgain()}
+                  className={`zone-chip pixel-font px-3 py-1.5 text-[10.5px] font-bold ${
+                    capReached || cooldownSeconds > 0 || rewardPending
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'active'
+                  }`}
                 >
-                  ↻ Play Again
+                  {capReached
+                    ? 'Cap Reached'
+                    : cooldownSeconds > 0
+                      ? `Wait ${cooldownSeconds}s`
+                      : '↻ Play Again'}
                 </button>
                 <button
                   type="button"

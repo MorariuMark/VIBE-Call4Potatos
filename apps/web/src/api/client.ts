@@ -1,5 +1,6 @@
 import type {
   AutoFarmRunResult,
+  CompleteMinigameResponse,
   CropId,
   DeliverTruckOrderResult,
   DevPatchProfileRequest,
@@ -7,6 +8,7 @@ import type {
   LoadBoatCrateResult,
   ProfileSnapshot,
   ProfileSummary,
+  StartMinigameResponse,
   UpdateAutoFarmRequest,
   ZoneId,
 } from '@valleyyield/shared';
@@ -136,14 +138,16 @@ export const apiClient = {
         body: JSON.stringify({ amount }),
       },
     ),
-  completeWellMinigame: (id: string, gameId: string, score?: number) =>
-    request<{ profile: ProfileSnapshot; waterGained: number; bucksGained: number }>(
-      `/api/profiles/${id}/minigames/well/complete`,
-      {
-        method: 'POST',
-        body: JSON.stringify(score !== undefined ? { gameId, score } : { gameId }),
-      },
-    ),
+  startWellMinigame: (id: string, gameId: string) =>
+    request<StartMinigameResponse>(`/api/profiles/${id}/minigames/start`, {
+      method: 'POST',
+      body: JSON.stringify({ gameId }),
+    }),
+  completeWellMinigame: (id: string, roundId: string, score?: number) =>
+    request<CompleteMinigameResponse>(`/api/profiles/${id}/minigames/well/complete`, {
+      method: 'POST',
+      body: JSON.stringify(score !== undefined ? { roundId, score } : { roundId }),
+    }),
   updateAutoFarmSettings: (id: string, settings: UpdateAutoFarmRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/auto-farm`, {
       method: 'PATCH',

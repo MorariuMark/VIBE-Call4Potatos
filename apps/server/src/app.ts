@@ -10,6 +10,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
+import { MinigameRepository } from './repositories/MinigameRepository.js';
 
 export interface ServerOptions {
   dbPath: string;
@@ -20,6 +21,7 @@ export interface ServerOptions {
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
   const db = openSqliteDatabase(options.dbPath);
   const repo = new FarmRepository(db);
+  const minigameRepo = new MinigameRepository(db, repo);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -208,15 +210,23 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return { profile: repo.saveLayout(id, body.placements) };
   });
 
+  app.post('/api/profiles/:id/minigames/start', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { gameId?: unknown };
+    if (typeof body.gameId !== 'string') {
+      throw new DomainError(400, 'INVALID_MINIGAME', 'gameId is required');
+    }
+    return minigameRepo.startRound(id, body.gameId);
+  });
+
   app.post('/api/profiles/:id/minigames/well/complete', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as { gameId?: string; score?: number };
-    const result = repo.completeWellMinigame(id, body.gameId ?? 'rain_catcher', body.score);
-    return {
-      profile: result.snapshot,
-      waterGained: result.waterGained,
-      bucksGained: result.bucksGained,
-    };
+    const body = (req.body ?? {}) as { roundId?: unknown; score?: unknown };
+    if (typeof body.roundId !== 'string' || body.roundId.trim().length === 0) {
+      throw new DomainError(400, 'INVALID_ROUND_ID', 'roundId is required');
+    }
+    const score = body.score === undefined ? undefined : Number(body.score);
+    return minigameRepo.completeRound(id, body.roundId, score);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

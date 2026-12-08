@@ -12,6 +12,9 @@ import { FarmMemorySound } from './FarmMemorySound.js';
 interface FarmMemoryGameProps {
   onBackToWell: () => void;
   onFinishRound: (score: number) => Promise<MinigameRewardResult | null> | void;
+  onStartNewRound?: () => Promise<boolean>;
+  cooldownSeconds?: number;
+  capReached?: boolean;
 }
 
 interface FloatingPopup {
@@ -45,7 +48,13 @@ function saveBestScore(score: number): number {
   return next;
 }
 
-export function FarmMemoryGame({ onBackToWell, onFinishRound }: FarmMemoryGameProps) {
+export function FarmMemoryGame({
+  onBackToWell,
+  onFinishRound,
+  onStartNewRound,
+  cooldownSeconds = 0,
+  capReached = false,
+}: FarmMemoryGameProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<FarmMemoryScene | null>(null);
@@ -264,7 +273,11 @@ export function FarmMemoryGame({ onBackToWell, onFinishRound }: FarmMemoryGamePr
     [pointerToNdc],
   );
 
-  const handlePlayAgain = useCallback(() => {
+  const handlePlayAgain = useCallback(async () => {
+    if (onStartNewRound) {
+      const ok = await onStartNewRound();
+      if (!ok) return;
+    }
     scoreRef.current = 0;
     setScore(0);
     setMatchedPairs(0);
@@ -275,7 +288,7 @@ export function FarmMemoryGame({ onBackToWell, onFinishRound }: FarmMemoryGamePr
     setPopups([]);
     sceneRef.current?.reset();
     setRoundNonce((n) => n + 1);
-  }, []);
+  }, [onStartNewRound]);
 
   const accuracy = moves > 0 ? Math.min(100, Math.round((matchedPairs / moves) * 100)) : 0;
 
@@ -438,10 +451,19 @@ export function FarmMemoryGame({ onBackToWell, onFinishRound }: FarmMemoryGamePr
                 <button
                   type="button"
                   data-testid="memory-play-again-btn"
-                  onClick={handlePlayAgain}
-                  className="zone-chip active pixel-font px-3 py-1.5 text-[10.5px] font-bold"
+                  disabled={capReached || cooldownSeconds > 0 || rewardPending}
+                  onClick={() => void handlePlayAgain()}
+                  className={`zone-chip pixel-font px-3 py-1.5 text-[10.5px] font-bold ${
+                    capReached || cooldownSeconds > 0 || rewardPending
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'active'
+                  }`}
                 >
-                  ↻ Play Again
+                  {capReached
+                    ? 'Cap Reached'
+                    : cooldownSeconds > 0
+                      ? `Wait ${cooldownSeconds}s`
+                      : '↻ Play Again'}
                 </button>
                 <button
                   type="button"

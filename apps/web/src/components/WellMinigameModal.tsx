@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import type { PlayableMinigameId } from '@valleyyield/shared';
+import { useEffect, useState } from 'react';
 import {
   CrowShooterGame,
   type MinigameRewardResult,
@@ -9,19 +10,25 @@ import { CropCrushGame } from '../minigames/cropCrush/CropCrushGame.js';
 
 interface WellMinigameModalProps {
   waterBalance: number;
+  roundsToday: number;
+  dailyCap: number;
+  nextAvailableAtMs: number | null;
   onClose: () => void;
+  onStartMinigame: (gameId: PlayableMinigameId) => Promise<string | null>;
   onCompleteMinigame: (
-    gameId: string,
+    roundId: string,
     score?: number,
-  ) => Promise<MinigameRewardResult | null> | void;
+  ) => Promise<MinigameRewardResult | null>;
 }
 
 interface MinigameThumb {
   id: string;
+  playableId?: PlayableMinigameId;
   title: string;
   tag: string;
   reward: string;
   gradient: string;
+  comingSoon?: boolean;
   icon: JSX.Element;
 }
 
@@ -29,9 +36,10 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   {
     id: 'rain_catcher',
     title: 'Rain Catcher',
-    tag: '10s Reflex',
-    reward: '+0.55–0.75 W',
+    tag: 'Coming Phase 5',
+    reward: 'Coming Soon',
     gradient: 'from-[#2864b8] to-[#4fa8ff]',
+    comingSoon: true,
     icon: (
       <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
         <rect x="6" y="4" width="2" height="4" fill="#b8ebff" />
@@ -46,9 +54,10 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   {
     id: 'well_pump',
     title: 'Well Pump Rhythm',
-    tag: '10s Timing',
-    reward: '+0.55–0.75 W',
+    tag: 'Coming Phase 5',
+    reward: 'Coming Soon',
     gradient: 'from-[#1f528c] to-[#3c8ce0]',
+    comingSoon: true,
     icon: (
       <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
         <rect x="10" y="4" width="4" height="14" fill="#8e95a1" />
@@ -60,6 +69,7 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   },
   {
     id: 'crow_scare',
+    playableId: 'crow_scare',
     title: 'Crow Shooter',
     tag: '30s FPS',
     reward: '+0.55–0.75 W',
@@ -79,6 +89,7 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   },
   {
     id: 'whack_a_mole',
+    playableId: 'whack_a_mole',
     title: 'Whack-a-Mole',
     tag: '30s Reflex',
     reward: '+0.55–0.75 W',
@@ -102,6 +113,7 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   },
   {
     id: 'farm_memory',
+    playableId: 'farm_memory',
     title: 'Farm Memory',
     tag: '45s Memory',
     reward: '+0.55–0.75 W',
@@ -122,6 +134,7 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   },
   {
     id: 'crop_crush',
+    playableId: 'crop_crush',
     title: 'Crop Crush',
     tag: '45s Match-3',
     reward: '+0.55–0.75 W',
@@ -156,13 +169,18 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
 
 export function WellMinigameModal({
   waterBalance,
+  roundsToday,
+  dailyCap,
+  nextAvailableAtMs,
   onClose,
+  onStartMinigame,
   onCompleteMinigame,
 }: WellMinigameModalProps) {
-  const [activeGameId, setActiveGameId] = useState<string | null>(null);
-  const [loadingGame, setLoadingGame] = useState<MinigameThumb | null>(null);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const claimedRef = useRef(false);
+  const [activeGameId, setActiveGameId] = useState<PlayableMinigameId | null>(null);
+  const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
+  const [startingGameId, setStartingGameId] = useState<PlayableMinigameId | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
   const isCrowShooter = activeGameId === 'crow_scare';
   const isWhackAMole = activeGameId === 'whack_a_mole';
   const isFarmMemory = activeGameId === 'farm_memory';
@@ -170,30 +188,45 @@ export function WellMinigameModal({
   const isPlayableMinigame = isCrowShooter || isWhackAMole || isFarmMemory || isCropCrush;
 
   useEffect(() => {
-    if (!loadingGame) {
-      setLoadProgress(0);
-      claimedRef.current = false;
+    if (!nextAvailableAtMs || nextAvailableAtMs <= Date.now()) {
       return;
     }
-    setLoadProgress(12);
-    const interval = window.setInterval(() => {
-      setLoadProgress((prev) => {
-        if (prev >= 100) {
-          window.clearInterval(interval);
-          return 100;
-        }
-        return Math.min(100, prev + 16);
-      });
-    }, 220);
-    return () => window.clearInterval(interval);
-  }, [loadingGame]);
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNowMs(t);
+      if (t >= nextAvailableAtMs) {
+        window.clearInterval(id);
+      }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [nextAvailableAtMs]);
 
-  useEffect(() => {
-    if (loadingGame && loadProgress >= 100 && !claimedRef.current) {
-      claimedRef.current = true;
-      void onCompleteMinigame(loadingGame.id);
+  const cooldownSeconds =
+    nextAvailableAtMs && nextAvailableAtMs > nowMs
+      ? Math.max(1, Math.ceil((nextAvailableAtMs - nowMs) / 1000))
+      : 0;
+  const capReached = roundsToday >= dailyCap;
+  const blocked = capReached || cooldownSeconds > 0 || startingGameId !== null;
+
+  const handleLaunchGame = async (gameId: PlayableMinigameId): Promise<boolean> => {
+    if (startingGameId) return false;
+    setStartingGameId(gameId);
+    try {
+      const roundId = await onStartMinigame(gameId);
+      if (!roundId) return false;
+      setActiveRoundId(roundId);
+      setActiveGameId(gameId);
+      return true;
+    } finally {
+      setStartingGameId(null);
     }
-  }, [loadProgress, loadingGame, onCompleteMinigame]);
+  };
+
+  const handleFinishActiveRound = async (score: number): Promise<MinigameRewardResult | null> => {
+    if (!activeRoundId) return null;
+    return onCompleteMinigame(activeRoundId, score);
+  };
 
   return (
     <div
@@ -223,8 +256,16 @@ export function WellMinigameModal({
                         ? 'CROP CRUSH — HARVEST MATCH-3'
                         : 'WATER WELL MINI-GAMES'}
               </div>
-              <div className="text-[11px] text-[#b8e2ff]">
-                Balance: <span className="font-bold text-white">{waterBalance.toFixed(2)} W</span> • Cap: 0 / 15 Today
+              <div data-testid="well-cap-status" className="text-[11px] text-[#b8e2ff]">
+                Balance: <span className="font-bold text-white">{waterBalance.toFixed(2)} W</span> • Cap:{' '}
+                <span className="font-bold text-white">
+                  {roundsToday} / {dailyCap} Today
+                </span>
+                {cooldownSeconds > 0 && (
+                  <span data-testid="well-cooldown-status" className="ml-2 text-[#ffd54f] font-bold">
+                    • Cooldown: {cooldownSeconds}s
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -238,105 +279,112 @@ export function WellMinigameModal({
           </button>
         </div>
 
-        {/* Body: Playable Mini-Game OR Stub Loader OR Thumbnails Grid */}
+        {/* Body: Playable Mini-Game OR Thumbnails Grid */}
         {isCrowShooter ? (
           <CrowShooterGame
-            onBackToWell={() => setActiveGameId(null)}
-            onFinishRound={(score) => onCompleteMinigame('crow_scare', score)}
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('crow_scare')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
           />
         ) : isWhackAMole ? (
           <WhackAMoleGame
-            onBackToWell={() => setActiveGameId(null)}
-            onFinishRound={(score) => onCompleteMinigame('whack_a_mole', score)}
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('whack_a_mole')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
           />
         ) : isFarmMemory ? (
           <FarmMemoryGame
-            onBackToWell={() => setActiveGameId(null)}
-            onFinishRound={(score) => onCompleteMinigame('farm_memory', score)}
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('farm_memory')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
           />
         ) : isCropCrush ? (
           <CropCrushGame
-            onBackToWell={() => setActiveGameId(null)}
-            onFinishRound={(score) => onCompleteMinigame('crop_crush', score)}
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('crop_crush')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
           />
-        ) : loadingGame ? (
-          <div
-            data-testid="well-minigame-loader"
-            className="wood-inner p-4 flex flex-col items-center justify-center gap-3 text-center min-h-[230px]"
-          >
-            <div className="animate-bounce">{loadingGame.icon}</div>
-            <div className="pixel-font text-xs sm:text-sm font-bold text-[#1c4b82]">
-              {loadProgress < 100
-                ? `DRAWING WATER FOR ${loadingGame.title.toUpperCase()}...`
-                : `+0.60 W & +5 B CREDITED!`}
-            </div>
-            <div className="w-full max-w-[280px] h-4 bg-[#1a2b42] border-2 border-[#3d210f] rounded-full overflow-hidden p-0.5">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#3184e8] via-[#66ccff] to-[#b8ebff] transition-all duration-200"
-                style={{ width: `${loadProgress}%` }}
-              />
-            </div>
-            <div className="text-xs text-[#5e3414] max-w-[320px]">
-              {loadProgress < 100
-                ? 'Preparing well bucket & pre-game video hook...'
-                : 'Water & Farm Bucks saved to SQLite! Full mini-game gameplay arrives in M4.'}
-            </div>
-            <button
-              type="button"
-              data-testid="well-back-btn"
-              onClick={() => setLoadingGame(null)}
-              className="zone-chip active pixel-font px-3 py-1.5 font-bold mt-1"
-            >
-              ← Back to Mini-Games
-            </button>
-          </div>
         ) : (
           <div className="wood-inner p-2.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {MINIGAME_THUMBS.map((game) => (
-              <button
-                key={game.id}
-                type="button"
-                data-testid={`well-thumb-${game.id}`}
-                onClick={() => {
-                  if (
-                    game.id === 'crow_scare' ||
-                    game.id === 'whack_a_mole' ||
-                    game.id === 'farm_memory' ||
-                    game.id === 'crop_crush'
-                  ) {
-                    setLoadingGame(null);
-                    setActiveGameId(game.id);
-                  } else {
-                    setLoadingGame(game);
-                  }
-                }}
-                className="group text-left rounded-lg border-2 border-[#6b3a1b] bg-[#faebd0] hover:bg-[#fff6e3] overflow-hidden shadow transition-transform hover:-translate-y-0.5 cursor-pointer flex flex-col"
-              >
-                <div
-                  className={`h-24 w-full bg-gradient-to-br ${game.gradient} flex items-center justify-center relative border-b-2 border-[#6b3a1b]`}
+            {MINIGAME_THUMBS.map((game) => {
+              const playableId = game.playableId;
+              const isDisabled = Boolean(game.comingSoon || !playableId || blocked);
+              return (
+                <button
+                  key={game.id}
+                  type="button"
+                  disabled={isDisabled}
+                  data-testid={`well-thumb-${game.id}`}
+                  onClick={() => {
+                    if (!playableId || isDisabled) return;
+                    void handleLaunchGame(playableId);
+                  }}
+                  className={`group text-left rounded-lg border-2 border-[#6b3a1b] overflow-hidden shadow flex flex-col transition-transform ${
+                    game.comingSoon
+                      ? 'bg-[#e6d7be] opacity-70 cursor-not-allowed'
+                      : isDisabled
+                        ? 'bg-[#efe2ca] opacity-80 cursor-not-allowed'
+                        : 'bg-[#faebd0] hover:bg-[#fff6e3] hover:-translate-y-0.5 cursor-pointer'
+                  }`}
                 >
-                  <div className="transform transition-transform group-hover:scale-110">
-                    {game.icon}
-                  </div>
-                  <span className="pixel-font absolute top-1.5 right-1.5 text-[8.5px] px-1.5 py-0.5 rounded bg-[#14233b]/85 text-[#9be4ff] border border-[#7dc7ff]/50">
-                    {game.tag}
-                  </span>
-                </div>
-                <div className="p-2 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="pixel-font text-[10.5px] font-bold text-[#3d210f]">
-                      {game.title}
+                  <div
+                    className={`h-24 w-full bg-gradient-to-br ${game.gradient} flex items-center justify-center relative border-b-2 border-[#6b3a1b]`}
+                  >
+                    <div className="transform transition-transform group-hover:scale-110">
+                      {game.icon}
                     </div>
-                    <div className="text-[10.5px] text-[#2864b8] font-semibold">
-                      {game.reward}
-                    </div>
+                    <span className="pixel-font absolute top-1.5 right-1.5 text-[8.5px] px-1.5 py-0.5 rounded bg-[#14233b]/85 text-[#9be4ff] border border-[#7dc7ff]/50">
+                      {game.tag}
+                    </span>
                   </div>
-                  <span className="zone-chip active pixel-font text-[9px] px-2 py-1 font-bold">
-                    ▶ Play
-                  </span>
-                </div>
-              </button>
-            ))}
+                  <div className="p-2 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="pixel-font text-[10.5px] font-bold text-[#3d210f]">
+                        {game.title}
+                      </div>
+                      <div className="text-[10.5px] text-[#2864b8] font-semibold">
+                        {game.reward}
+                      </div>
+                    </div>
+                    <span
+                      className={`zone-chip pixel-font text-[9px] px-2 py-1 font-bold ${
+                        game.comingSoon || isDisabled ? 'opacity-60' : 'active'
+                      }`}
+                    >
+                      {game.comingSoon
+                        ? 'Soon'
+                        : startingGameId === playableId
+                          ? 'Starting...'
+                          : capReached
+                            ? 'Cap Full'
+                            : cooldownSeconds > 0
+                              ? `Wait ${cooldownSeconds}s`
+                              : '▶ Play'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

@@ -205,37 +205,15 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
     }
   });
 
-  it('scales well minigame rewards by score within solvency caps and preserves omitted-score default', () => {
+  it('exposes default minigame status on new profile', () => {
     const db = openSqliteDatabase(':memory:');
     try {
       const repo = new FarmRepository(db);
       const t0 = 1_700_000_000_000;
       const profile = repo.createProfile('ShooterTester', t0);
-
-      // Omitted score preserves 0.60 W / 5 B default
-      const omitted = repo.completeWellMinigame(profile.id, 'rain_catcher', undefined, t0 + 1000);
-      expect(omitted.waterGained).toBe(0.6);
-      expect(omitted.bucksGained).toBe(5);
-
-      // Score = 0 -> 0.55 W, 5 B
-      const zero = repo.completeWellMinigame(profile.id, 'crow_scare', 0, t0 + 2000);
-      expect(zero.waterGained).toBe(0.55);
-      expect(zero.bucksGained).toBe(5);
-
-      // Score = 15 -> 0.70 W, 10 B
-      const mid = repo.completeWellMinigame(profile.id, 'crow_scare', 15, t0 + 3000);
-      expect(mid.waterGained).toBe(0.7);
-      expect(mid.bucksGained).toBe(10);
-
-      // Huge / negative scores clamp cleanly within [0.55, 0.75] W
-      const huge = repo.completeWellMinigame(profile.id, 'crow_scare', 999, t0 + 4000);
-      expect(huge.waterGained).toBeLessThanOrEqual(0.75);
-      expect(huge.waterGained).toBe(0.75);
-      expect(huge.bucksGained).toBe(12);
-
-      const neg = repo.completeWellMinigame(profile.id, 'crow_scare', -5, t0 + 5000);
-      expect(neg.waterGained).toBe(0.55);
-      expect(neg.bucksGained).toBe(5);
+      expect(profile.minigameRoundsToday).toBe(0);
+      expect(profile.minigameDailyCap).toBe(15);
+      expect(profile.nextMinigameAvailableAtMs).toBeNull();
     } finally {
       db.close();
     }

@@ -10,6 +10,9 @@ import { WhackAMoleSound } from './WhackAMoleSound.js';
 interface WhackAMoleGameProps {
   onBackToWell: () => void;
   onFinishRound: (score: number) => Promise<MinigameRewardResult | null> | void;
+  onStartNewRound?: () => Promise<boolean>;
+  cooldownSeconds?: number;
+  capReached?: boolean;
 }
 
 interface FloatingPopup {
@@ -43,7 +46,13 @@ function saveBestScore(score: number): number {
   return next;
 }
 
-export function WhackAMoleGame({ onBackToWell, onFinishRound }: WhackAMoleGameProps) {
+export function WhackAMoleGame({
+  onBackToWell,
+  onFinishRound,
+  onStartNewRound,
+  cooldownSeconds = 0,
+  capReached = false,
+}: WhackAMoleGameProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<WhackAMoleScene | null>(null);
@@ -247,7 +256,11 @@ export function WhackAMoleGame({ onBackToWell, onFinishRound }: WhackAMoleGamePr
     [pointerToNdc, pushPopup],
   );
 
-  const handlePlayAgain = useCallback(() => {
+  const handlePlayAgain = useCallback(async () => {
+    if (onStartNewRound) {
+      const ok = await onStartNewRound();
+      if (!ok) return;
+    }
     scoreRef.current = 0;
     setScore(0);
     setWhackedCount(0);
@@ -258,7 +271,7 @@ export function WhackAMoleGame({ onBackToWell, onFinishRound }: WhackAMoleGamePr
     setPopups([]);
     sceneRef.current?.reset();
     setRoundNonce((n) => n + 1);
-  }, []);
+  }, [onStartNewRound]);
 
   const accuracy = swingsCount > 0 ? Math.round((whackedCount / swingsCount) * 100) : 0;
 
@@ -431,10 +444,19 @@ export function WhackAMoleGame({ onBackToWell, onFinishRound }: WhackAMoleGamePr
                 <button
                   type="button"
                   data-testid="mole-play-again-btn"
-                  onClick={handlePlayAgain}
-                  className="zone-chip active pixel-font px-3 py-1.5 text-[10.5px] font-bold"
+                  disabled={capReached || cooldownSeconds > 0 || rewardPending}
+                  onClick={() => void handlePlayAgain()}
+                  className={`zone-chip pixel-font px-3 py-1.5 text-[10.5px] font-bold ${
+                    capReached || cooldownSeconds > 0 || rewardPending
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'active'
+                  }`}
                 >
-                  ↻ Play Again
+                  {capReached
+                    ? 'Cap Reached'
+                    : cooldownSeconds > 0
+                      ? `Wait ${cooldownSeconds}s`
+                      : '↻ Play Again'}
                 </button>
                 <button
                   type="button"

@@ -1,0 +1,202 @@
+import { MINIGAME_COOLDOWN_SECONDS, MINIGAME_DAILY_CAP } from '@valleyyield/shared';
+import { describe, expect, it } from 'vitest';
+import { buildServer } from '../app.js';
+import { openSqliteDatabase } from '../db/sqlite.js';
+import { DomainError, FarmRepository } from '../repositories/FarmRepository.js';
+import { MinigameRepository } from '../repositories/MinigameRepository.js';
+
+describe('MinigameRepository security and solvency enforcement', () => {
+  it('enforces start/complete round tokens, min duration, score clamps, and ledger updates', async () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const farmRepo = new FarmRepository(db);
+      const minigameRepo = new MinigameRepository(db, farmRepo);
+      const t0 = Date.UTC(2026, 0, 10, 12, 0, 0);
+      const profile = farmRepo.createProfile('MinigameTester', t0);
+      const startWater = profile.water;
+
+      const started = minigameRepo.startRound(profile.id, 'crow_scare', t0);
+      expect(started.roundId).toBeTruthy();
+      expect(started.minDurationSeconds).toBe(5);
+
+      // Reject too-fast completion (< 5s)
+      expect(() => minigameRepo.completeRound(profile.id, started.roundId, 20, t0 + 2000)).toThrow(
+        DomainError,
+      );
+
+      // Valid completion after min duration
+      const completed = minigameRepo.completeRound(profile.id, started.roundId, 15, t0 + 6000);
+      expect(completed.waterGained).toBe(0.7);
+      expect(completed.bucksGained).toBe(10);
+      expect(completed.profile.water).toBe(startWater + 0.7);
+      expect(completed.profile.minigameRoundsToday).toBe(1);
+      expect(completed.profile.nextMinigameAvailableAtMs).toBe(
+        t0 + 6000 + MINIGAME_COOLDOWN_SECONDS * 1000,
+      );
+
+      // Replay same roundId fails with 409
+      try {
+        minigameRepo.completeRound(profile.id, started.roundId, 15, t0 + 100_000);
+        expect.fail('Expected replay rejection');
+      } catch (err) {
+        expect(err).toBeInstanceOf(DomainError);
+        expect((err as DomainError).statusCode).toBe(409);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects unknown/disabled games, negative/NaN scores, and clamps huge scores', () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const farmRepo = new FarmRepository(db);
+      const minigameRepo = new MinigameRepository(db, farmRepo);
+      const t0 = Date.UTC(2026, 0, 10, 12, 0, 0);
+      const profile = farmRepo.createProfile('ScoreTester', t0);
+
+      expect(() => minigameRepo.startRound(profile.id, 'rain_catcher', t0)).toThrow(DomainError);
+      expect(() => minigameRepo.startRound(profile.id, 'well_pump', t0)).toThrow(DomainError);
+      expect(() => minigameRepo.startRound(profile.id, 'nonexistent', t0)).toThrow(DomainError);
+
+      const round = minigameRepo.startRound(profile.id, 'farm_memory', t0);
+      expect(() => minigameRepo.completeRound(profile.id, round.roundId, -5, t0 + 10_000)).toThrow(
+        DomainError,
+      );
+      expect(() =>
+        minigameRepo.completeRound(profile.id, round.roundId, Number.NaN, t0 + 10_000),
+      ).toThrow(DomainError);
+
+      const huge = minigameRepo.completeRound(profile.id, round.roundId, 9999, t0 + 10_000);
+      expect(huge.waterGained).toBe(0.75);
+      expect(huge.waterGained).toBeLessThanOrEqual(0.8);
+      expect(huge.bucksGained).toBe(12);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('enforces cooldown and blocks parallel-tab pre-started round bypass', () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const farmRepo = new FarmRepository(db);
+      const minigameRepo = new MinigameRepository(db, farmRepo);
+      const t0 = Date.UTC(2026, 0, 10, 12, 0, 0);
+      const profile = farmRepo.createProfile('CooldownTester', t0);
+
+      // Start two rounds before completing either (simulating two open tabs)
+      const r1 = minigameRepo.startRound(profile.id, 'crow_scare', t0);
+      const r2 = minigameRepo.startRound(profile.id, 'whack_a_mole', t0 + 100);
+
+      minigameRepo.completeRound(profile.id, r1.roundId, 10, t0 + 10_000);
+
+      // Starting another during 45s cooldown fails with 429
+      try {
+        minigameRepo.startRound(profile.id, 'crow_scare', t0 + 20_000);
+        expect.fail('Expected cooldown rejection');
+      } catch (err) {
+        expect((err as DomainError).statusCode).toBe(429);
+        expect((err as DomainError).code).toBe('MINIGAME_COOLDOWN_ACTIVE');
+      }
+
+      // Completing pre-started r2 during cooldown also fails with 429
+      try {
+        minigameRepo.completeRound(profile.id, r2.roundId, 10, t0 + 25_000);
+        expect.fail('Expected cooldown rejection on pre-started round');
+      } catch (err) {
+        expect((err as DomainError).statusCode).toBe(429);
+      }
+
+      // Succeeds once cooldown has elapsed
+      const after = minigameRepo.completeRound(
+        profile.id,
+        r2.roundId,
+        10,
+        t0 + 10_000 + MINIGAME_COOLDOWN_SECONDS * 1000,
+      );
+      expect(after.profile.minigameRoundsToday).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('enforces 15/day UTC cap and resets on UTC midnight rollover', () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const farmRepo = new FarmRepository(db);
+      const minigameRepo = new MinigameRepository(db, farmRepo);
+      let now = Date.UTC(2026, 0, 10, 1, 0, 0);
+      const profile = farmRepo.createProfile('CapTester', now);
+
+      for (let i = 0; i < MINIGAME_DAILY_CAP; i++) {
+        const s = minigameRepo.startRound(profile.id, 'crow_scare', now);
+        now += 10_000;
+        minigameRepo.completeRound(profile.id, s.roundId, 5, now);
+        now += MINIGAME_COOLDOWN_SECONDS * 1000;
+      }
+
+      // 16th round same UTC day fails
+      try {
+        minigameRepo.startRound(profile.id, 'crow_scare', now);
+        expect.fail('Expected daily cap rejection');
+      } catch (err) {
+        expect((err as DomainError).statusCode).toBe(429);
+        expect((err as DomainError).code).toBe('MINIGAME_DAILY_CAP_REACHED');
+      }
+
+      // Next UTC day resets cap
+      const nextUtcDay = Date.UTC(2026, 0, 11, 0, 5, 0);
+      const snapNextDay = farmRepo.getProfileSnapshot(profile.id, nextUtcDay);
+      expect(snapNextDay.minigameRoundsToday).toBe(0);
+      const nextRound = minigameRepo.startRound(profile.id, 'crow_scare', nextUtcDay);
+      expect(nextRound.roundId).toBeTruthy();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('exposes /minigames/start and rejects unauthenticated/invalid /well/complete over HTTP', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: false });
+    try {
+      const createRes = await app.inject({
+        method: 'POST',
+        url: '/api/profiles',
+        payload: { name: 'HttpMinigame' },
+      });
+      const profileId = createRes.json().profile.id as string;
+
+      const badStart = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${profileId}/minigames/start`,
+        payload: { gameId: 'rain_catcher' },
+      });
+      expect(badStart.statusCode).toBe(400);
+
+      const missingRound = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${profileId}/minigames/well/complete`,
+        payload: { gameId: 'crow_scare', score: 40 },
+      });
+      expect(missingRound.statusCode).toBe(400);
+
+      const goodStart = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${profileId}/minigames/start`,
+        payload: { gameId: 'crow_scare' },
+      });
+      expect(goodStart.statusCode).toBe(200);
+      expect(goodStart.json().roundId).toBeTruthy();
+
+      // Immediate completion rejected as too fast
+      const tooFast = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${profileId}/minigames/well/complete`,
+        payload: { roundId: goodStart.json().roundId, score: 20 },
+      });
+      expect(tooFast.statusCode).toBe(400);
+      expect(tooFast.json().error).toBe('MINIGAME_TOO_FAST');
+    } finally {
+      await app.close();
+    }
+  });
+});

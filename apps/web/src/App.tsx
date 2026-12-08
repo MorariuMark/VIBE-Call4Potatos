@@ -1279,10 +1279,22 @@ export function App() {
           {profile && wellModalOpen && (
             <WellMinigameModal
               waterBalance={profile.water}
+              roundsToday={profile.minigameRoundsToday}
+              dailyCap={profile.minigameDailyCap}
+              nextAvailableAtMs={profile.nextMinigameAvailableAtMs}
               onClose={() => setWellModalOpen(false)}
-              onCompleteMinigame={async (gameId, score) => {
+              onStartMinigame={async (gameId) => {
                 try {
-                  const res = await apiClient.completeWellMinigame(profile.id, gameId, score);
+                  const res = await apiClient.startWellMinigame(profile.id, gameId);
+                  return res.roundId;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Cannot start mini-game');
+                  return null;
+                }
+              }}
+              onCompleteMinigame={async (roundId, score) => {
+                try {
+                  const res = await apiClient.completeWellMinigame(profile.id, roundId, score);
                   applySnapshot(res.profile);
                   managerRef.current?.performFarmerAction('well', 'water', true);
                   showToast(`Well Mini-Game: +${res.waterGained.toFixed(2)} W & +${res.bucksGained} B!`);
