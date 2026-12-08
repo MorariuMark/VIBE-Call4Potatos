@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S2.4
+## Next Task: S2.6
 
 ## Current Status
 - **Active Phase:** Sprint 2 — Goals, Onboarding & Passive Water
@@ -48,8 +48,8 @@
 - [x] S2.1 Backed-water solvency ledger (`backed_water_spent`, `gold_minted_total`)
 - [x] S2.2 Rain Barrel passive free water + upgrades
 - [x] S2.3 Server Quest Engine (`QuestRepository`, `emitGameEvent`, idempotent claim)
-- [ ] S2.4 Guided 10-step tutorial chain (farmer speech bubble, highlight, skippable/resumable)
-- [ ] S2.5 Quest HUD tracker, UTC daily tasks & 7-day login streak
+- [x] S2.4 Guided 10-step tutorial chain (farmer speech bubble, highlight, skippable/resumable)
+- [x] S2.5 Quest HUD tracker, UTC daily tasks & 7-day login streak
 - [ ] S2.6 Achievements (~30), Farm Almanac (Farmhouse landmark) & Bug Bash 2 (`sprint-2-complete`)
 
 ### Sprint 3 — Hay Day Production Core, Animals & Tools

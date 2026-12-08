@@ -11,6 +11,7 @@ import type {
   PlotBatchResponse,
   ProfileSnapshot,
   ProfileSummary,
+  QuestReward,
   StartMinigameResponse,
   UpdateAutoFarmRequest,
   ZoneId,
@@ -162,6 +163,23 @@ export const apiClient = {
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/rain-barrel/upgrade`, {
       method: 'POST',
     }),
+  claimQuest: (id: string, questId: string, periodKey?: string) =>
+    request<{ profile: ProfileSnapshot; reward: QuestReward }>(
+      `/api/profiles/${id}/quests/${questId}/claim`,
+      {
+        method: 'POST',
+        body: JSON.stringify(periodKey ? { periodKey } : {}),
+      },
+    ),
+  skipTutorial: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/tutorial/skip`, {
+      method: 'POST',
+    }),
+  claimDailyStreak: (id: string) =>
+    request<{ profile: ProfileSnapshot; day: number; reward: { label: string } }>(
+      `/api/profiles/${id}/daily-streak/claim`,
+      { method: 'POST' },
+    ),
   updateAutoFarmSettings: (id: string, settings: UpdateAutoFarmRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/auto-farm`, {
       method: 'PATCH',

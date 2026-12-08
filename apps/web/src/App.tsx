@@ -15,6 +15,8 @@ import {
   type PlotBatchAction,
   type ProfileSnapshot,
   type ProfileSummary,
+  type QuestFocusTarget,
+  type QuestProgressSnapshot,
   type TimeOfDay,
   type UpdateAutoFarmRequest,
   type VisualFilterSettings,
@@ -49,9 +51,11 @@ import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
+import { QuestHudTracker } from './components/QuestHudTracker.js';
 import { RainBarrelModal } from './components/RainBarrelModal.js';
 import { SprinklerModal } from './components/SprinklerModal.js';
 import { TopBar } from './components/TopBar.js';
+import { TutorialOverlay } from './components/TutorialOverlay.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
@@ -1324,6 +1328,84 @@ export function App() {
     );
   };
 
+  const handleFocusQuestTarget = useCallback(
+    (target: QuestFocusTarget) => {
+      switch (target) {
+        case 'plots':
+          setActivePreset('plots');
+          managerRef.current?.goToPreset('plots');
+          break;
+        case 'forest':
+          setActivePreset('forest');
+          managerRef.current?.goToPreset('forest');
+          break;
+        case 'market':
+          handleOpenMarket();
+          break;
+        case 'rain_barrel':
+          handleOpenRainBarrel();
+          break;
+        case 'orders':
+          handleOpenOrderBoard('orderBoard');
+          break;
+        case 'well':
+          handleWellClick();
+          break;
+        case 'shed':
+          handleOpenFarmTab('shop');
+          break;
+        case 'barn':
+          handleOpenBarn();
+          break;
+        case 'boat':
+          handleOpenBoatDock();
+          break;
+      }
+    },
+    [
+      handleOpenBarn,
+      handleOpenBoatDock,
+      handleOpenFarmTab,
+      handleOpenMarket,
+      handleOpenOrderBoard,
+      handleOpenRainBarrel,
+      handleWellClick,
+    ],
+  );
+
+  const handleClaimQuest = useCallback(
+    (quest: QuestProgressSnapshot) => {
+      const snap = profileRef.current;
+      if (!snap || busyRef.current) return;
+      void runAction(async () => {
+        const res = await apiClient.claimQuest(snap.id, quest.questId, quest.periodKey);
+        applySnapshot(res.profile);
+        audioRef.current?.playOrderComplete();
+        if (res.reward.bucks > 0) {
+          pushFloatingReward(`+${res.reward.bucks} B`, 'bucks', 48, 42);
+        }
+        if (res.reward.xp > 0) {
+          pushFloatingReward(`+${res.reward.xp} XP`, 'xp', 56, 38);
+        }
+        if (res.reward.freeWater > 0) {
+          pushFloatingReward(`+${res.reward.freeWater.toFixed(1)} W`, 'water', 40, 44);
+        }
+        showToast(`Claimed "${quest.title}" (+${res.reward.bucks} B)!`);
+      });
+    },
+    [applySnapshot, pushFloatingReward, runAction, showToast],
+  );
+
+  const handleSkipTutorial = useCallback(() => {
+    const snap = profileRef.current;
+    if (!snap || busyRef.current) return;
+    void runAction(async () => {
+      const res = await apiClient.skipTutorial(snap.id);
+      applySnapshot(res.profile);
+      showToast('Guided tutorial hidden (quests still available in Quests)');
+    });
+  }, [applySnapshot, runAction, showToast]);
+
   const handleToastAction = useCallback(
     (kind: ToastActionKind) => {
       setToast(null);
@@ -1370,6 +1452,7 @@ export function App() {
                 !editMode &&
                 !selectedPlotId &&
                 !wellModalOpen &&
+                !rainBarrelModalOpen &&
                 !marketModalOpen &&
                 !woodpileModalOpen &&
                 !autoFarmModalOpen &&
@@ -1570,6 +1653,35 @@ export function App() {
                   onOpenShed={handleOpenShed}
                 />
               )}
+              {!editMode &&
+                !selectedPlotId &&
+                !wellModalOpen &&
+                !rainBarrelModalOpen &&
+                !marketModalOpen &&
+                !woodpileModalOpen &&
+                !autoFarmModalOpen &&
+                !orderBoardOpen &&
+                !boatDockOpen &&
+                !farmModalTab &&
+                !devModalOpen && (
+                  <>
+                    <TutorialOverlay
+                      tutorial={profile.quests.tutorial}
+                      tutorialSkipped={profile.quests.tutorialSkipped}
+                      busy={busy}
+                      onFocusTarget={handleFocusQuestTarget}
+                      onClaimQuest={handleClaimQuest}
+                      onSkipTutorial={handleSkipTutorial}
+                    />
+                    <QuestHudTracker
+                      quests={profile.quests}
+                      busy={busy}
+                      onFocusTarget={handleFocusQuestTarget}
+                      onClaimQuest={handleClaimQuest}
+                      onOpenHub={() => handleSelectPreset('homestead')}
+                    />
+                  </>
+                )}
             </div>
           )}
 

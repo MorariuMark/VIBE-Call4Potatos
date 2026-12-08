@@ -73,6 +73,15 @@ export function formatDomainError(
       return {
         message: 'Rain Barrel is already upgraded to max tier!',
       };
+    case 'QUEST_PREREQUISITE_NOT_MET':
+      return {
+        message: 'Claim the previous tutorial step before this one!',
+      };
+    case 'QUEST_ALREADY_CLAIMED':
+    case 'STREAK_ALREADY_CLAIMED':
+      return {
+        message: 'Already claimed! Check back later for new rewards.',
+      };
     default:
       return {
         message: fallbackMessage || 'Action could not be completed.',
