@@ -1,275 +1,151 @@
-# ValleyYield — Gameplay Completion Plan (Agent-Loop Edition)
+# ValleyYield — Feature Audit & Implementation Plan v2
 
-Goal: take ValleyYield from "tech demo with a crop loop" to a **finished, fun, cozy farming game**, executed by an autonomous agent loop that implements → tests → verifies in browser → bug-sweeps → commits → moves on.
-
----
-
-## 1. Diagnosis — Where the Game Stands Today
-
-### What already works (baseline: `npm run typecheck` ✅, `npm test` ✅ 33 tests)
-- 3D valley (toon shading, outlines, day/sunset/night, sticker farmer), wooden HUD, graphics drawer.
-- Server-authoritative crops: buy seeds, plant, water, grow, harvest, wither, compost (7 crops, Lv 1–10).
-- Woodcutting + woodpile, shed upgrades, barn repair, zone unlock, plot/sprinkler purchase, edit-mode layout save.
-- Truck order board (6–9 slots, premium HG orders), weekly boat contract, auto-harvest/auto-plant.
-- 4 playable client minigames (Crow Shooter, Whack-a-Mole, Farm Memory, Crop Crush).
-
-### Why it is not fun yet
-| Gap | Effect on player |
-|---|---|
-| **No goals / onboarding** — no tutorial, quests, or "what next" | Player lands on a farm with 6 water, 5 seeds and no direction. Quits within minutes. |
-| **Single production layer** — only crops → sell / orders | No decisions, no chains, no juggling. The heart of Hay Day (crops → feed → animals → crafted goods → orders) is missing. |
-| **Hollow unlocks** — barn repair unlocks nothing, zones only add space, level cap 10 | Progress feels pointless; long-term goals stop at ~day 2. |
-| **Water starvation** — water only from minigames, zero passive source | Farm stalls constantly; the farm becomes a chore gate in front of minigames. |
-| **No juice** — no farm SFX/music, no floating rewards, no level-up moment, no ready indicators | Actions feel like spreadsheet edits. |
-| **No reason to return** — no daily rewards, offline summary, events, visitors | No habit loop. |
-| **Static world** — no decor, no NPCs, no events | Valley looks pretty but feels empty. |
-
-### Bugs / exploits found during survey (fix first)
-1. **P0 – Infinite free water:** `rain_catcher` and `well_pump` thumbnails in `WellMinigameModal.tsx` run a fake loader that calls `completeWellMinigame` with no gameplay. Server `completeWellMinigame` has **no round token, no daily cap, no cooldown, no min duration**, and trusts the client score. Repeated clicks mint unlimited Water, and through farming, Harvest Gold.
-2. **P1 – Hard-coded cap label** `"Cap: 0 / 15 Today"` (`WellMinigameModal.tsx`).
-3. **P1 – Error responses return HTTP 200:** `zones/unlock` without `zoneId` and invalid boat `crateIndex` (`app.ts`).
-4. **P2 – Hotbar hard-codes 3 seed types**, so higher-tier crops are not quick-selectable.
-5. **P2 – `PROGRESS.md` is out of sync**: it says M3 is "ready to plan", but orders, boat, sprinklers, auto-farm, edit mode and minigames already exist. `/api/health` still reports `milestone: 'M2'`.
-6. **Process – no git commits exist**, so there is no rollback point for an autonomous loop.
+Goal: evolve ValleyYield from a Phase-0 tech demo into a finished, cozy, profitable farming game, executed by an autonomous agent loop that implements → tests → verifies in browser → bug-sweeps → commits → moves on.
 
 ---
 
-## 2. Design Pillars (every task must serve at least one)
-1. **Always a next goal**: the player can see 1 short goal (<5 min), 1 medium goal (<1 h) and 1 long goal (days) at all times.
-2. **Meaningful chains**: most valuable items need 2–3 production steps, and orders force tradeoffs.
-3. **Tactile feedback**: every confirmed server action gets sound, motion, and a number.
-4. **Cozy, not punishing**: decay exists but is forgiving and clearly telegraphed, and there is never a dead end without water.
-5. **Solvency invariant is sacred**: HG minted ≤ 2.18 × revenue-backed water, enforced on the server and covered by tests.
+## 1. Post-Phase-0 Audit: Where the Game Stands
+
+Only **Phase 0** (foundation, minigame session security, API input hardening, deterministic runtime injection, Playwright E2E harness, and zero-console-error guard) is complete (`phase-0-complete`). Roughly **15–20%** of the full game exists today.
+
+### Newly Uncovered Gameplay Killers
+1. **Only 1 Starter Plot (`starterLayout.ts`) + 5-Minute First Crop:** Despite `SPEC.md` specifying 3 starter plots (and the Valley Map reading `"3 Plots"`), new profiles start with only `plot_1`. Waiting 5 minutes on 1 wheat stalls session 1 immediately.
+2. **60-Second Client-Only Woodchop Timer (`App.tsx`):** Chopping a pine tree waits 60 seconds client-side, freezes the farmer, vanishes on reload, and yields 2–4 wood. Needs a snappy 3s chop while keeping the 15-minute server respawn.
+3. **Modal Tax on Every Farm Action:** Clicking a plot always opens `PlotResourceModal`. Farming needs 1-tap context actions + click-drag swipe batching.
+4. **Uniform Box Crops (`ValleyWorld.ts`):** All crops render as plain boxes across limited stages; crops need distinct 4-stage low-poly silhouettes.
+5. **Dead 3D Landmarks:** Windmill, Mine/Falls, Forge, Main Farmhouse, and Repaired Barn exist visually with zero gameplay hooks.
+6. **TopBar Button Confusion (`TopBar.tsx`):** `Shop` and `Farm` both open `FarmModal('shop')`, while `MarketModal` (Seeds & Sell) has no TopBar button.
+7. **Early Water Starvation:** Pulling the Backed-Water Solvency Ledger + Rain Barrel forward into Sprint 2 prevents water deadlocks without violating Zero Free Fiat.
+
+---
+
+## 2. Design Pillars (every task serves at least one)
+1. **Hook in 2 Minutes, Always a Next Goal:** 3 starter plots, fast starter Wheat, guided quests, and visible short/medium/long goals.
+2. **Meaningful Chains & Active Landmarks:** 3+ interconnected layers (crops → feed/animals/materials → crafted goods → orders/tools) using every landmark in the valley.
+3. **Tactile Feedback:** Every confirmed server action gets procedural SFX, floating numbers, particles, and clear world status cues.
+4. **Cozy, Not Punishing:** Forgiving decay, passive Rain Barrel water, and zero permadeath.
+5. **Solvency Invariant Is Sacred:** `gold_minted_total <= 2.18 * backed_water_spent`, enforced atomically in SQLite and proven by a 30-day simulation.
 
 ---
 
 ## 3. The Agent Loop Protocol
 
-Every iteration follows this exact loop. No task is "done" until all gates pass.
+Every iteration follows this exact loop. No task is done until all gates pass.
 
-```mermaid
-flowchart TD
-    A["Read PROGRESS.md: Bug Queue + Next Task"] --> B{"Open P0/P1 bug?"}
-    B -- yes --> C["Fix bug + regression test"]
-    B -- no --> D["Load next task card from this plan"]
-    D --> E["code-review-graph: impact radius of touched modules"]
-    E --> F["Write failing tests: shared + server logic first"]
-    F --> G["Implement minimal scope"]
-    C --> H["Gates: typecheck, test, e2e"]
-    G --> H
-    H -- fail --> I{"Attempt count < 3?"}
-    I -- yes --> G
-    I -- no --> J["Mark BLOCKED in PROGRESS.md with reason, move to next independent task"]
-    H -- pass --> K["Browser verify: desktop 1440 + mobile 390x844, zero console errors, screenshot"]
-    K --> L["5-min bug sweep: checklist in section 6"]
-    L --> M["Log new bugs to Bug Queue with P0/P1/P2"]
-    M --> N["Update PROGRESS.md + build_or_update_graph_tool"]
-    N --> O["git commit locally: feat(P3.4): ... (never push)"]
-    O --> A
-```
-
-### Rules for the loop
-- **Bug priority**: P0 (exploit, crash, data loss, solvency break) is fixed immediately. P1 (broken feature) is fixed before the next task. P2 (cosmetic, minor) is batched at the phase-end Bug Bash.
-- **Scope lock**: implement only the task card. If you find scope creep, log it as a new task in `PROGRESS.md` → "Discovered Work".
-- **New features go into new modules.** Do not grow `App.tsx` (58 KB) or `FarmRepository.ts` (85 KB) further. Add new repositories (`QuestRepository`, `ProductionRepository`, `AnimalRepository`) and new components, and wire them in with thin glue.
-- **Server first**: shared pure logic + tests → repository + tests → route → client API → UI.
-- **Every balance mutation** runs in `BEGIN IMMEDIATE`, writes a `ledger_events` row, and has a test for insufficient funds, bad input (negative/NaN/huge), and the happy path.
-- **Phase gate**: at the end of each phase, run the Bug Bash + the phase playtest script, then tag a local commit `phase-N-complete`.
-- **PROGRESS.md format** (the loop maintains this):
-  ```
-  ## Next Task: P3.4
-  ## Bug Queue
-  - [ ] P1 BUG-012: Coop feed button stays disabled after refill (found in P3.5)
-  ## Task Checklist
-  - [x] P0.1 ... (commit abc123)
-  ## Blocked
-  ## Discovered Work
-  ```
-
-### Test layers (built in Phase 0, used thereafter)
-| Layer | Tool | Must cover |
-|---|---|---|
-| Shared pure logic | Vitest | Timers, boost math, recipes, embedded water, reward formulas, quest evaluation |
-| Server repository/routes | Vitest + Fastify `inject`, temp SQLite | Every endpoint: happy, insufficient, invalid, idempotency/race |
-| Economy simulation | Vitest, seeded RNG + fake clock | 30-day bot playthrough: pacing targets + solvency invariant |
-| E2E | Playwright (local install) | Golden path + per-feature smoke, fails on any console error |
-| Visual | Browser subagent / Playwright screenshots | Desktop + mobile per UI task |
+1. Read `PROGRESS.md` (`Bug Queue` + `Next Task`). Fix any open P0 before new tasks; fix P1 before advancing sprints.
+2. Check impact radius with `code-review-graph` (`get_impact_radius_tool` / `query_graph_tool`).
+3. Write failing tests first (shared pure logic → server repository/routes).
+4. Implement minimal scope in new modular files (avoid bloating `App.tsx` or `FarmRepository.ts`).
+5. Run gates: `npm run typecheck`, `npm test`, `npm run e2e`. If failing 3 times, mark `BLOCKED` in `PROGRESS.md` and advance to the next independent task.
+6. Verify visually in browser (desktop `1440×900` + mobile `390×844`, zero console/page errors, screenshots saved).
+7. Run the 5-minute bug sweep (reload persistence, rapid double-click idempotency, insufficient resources error handling, 5× modal open/close, mobile layout). Log new bugs to `PROGRESS.md` Bug Queue (`P0`/`P1`/`P2`).
+8. Update `PROGRESS.md` + refresh `code-review-graph` (`build_or_update_graph_tool`) + local `git commit` (never `git push`).
 
 ---
 
-## 4. Phases & Task Cards
+## 4. 9-Sprint Vertical-Slice Roadmap
 
-Each card lists **acceptance criteria (AC)** and **required tests (T)**. Order is the dependency order.
-
-### Phase 0 — Foundation, Exploit Fixes & Test Harness
-| ID | Task | AC / T |
+### Sprint 1 — First-5-Minutes Hook & Game Feel
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P0.1 | **Git baseline + PROGRESS resync.** Initial local commit. Rewrite `PROGRESS.md` into the loop format and record the features that actually exist. Bump the health milestone string. | AC: `git log` shows a baseline commit, and PROGRESS reflects reality. |
-| P0.2 | **Minigame session security.** `POST /minigames/start {gameId}` returns `roundId` (server stores `started_at`). `complete` requires `roundId`, enforces a per-game min duration, single-use rounds, 15 rounds/day per profile, a 45 s cooldown, a whitelist of game IDs, and per-game score clamps. Snapshot exposes `minigameRoundsToday` + `nextMinigameAvailableAtMs`. Replace the fake loaders for `rain_catcher`/`well_pump` with "Coming soon" (until P5). The real cap counter and cooldown timer show in the modal. | T: replayed roundId rejected, too-fast rejected, 16th round rejected, cooldown rejected, unknown game rejected. E2E: the cap counter increments. |
-| P0.3 | **API input hardening.** Audit every mutating route: proper 400s via `DomainError`, integer/positive/max-bound quantities, unknown crop/item IDs rejected. | T: a table-driven test hits each route with `-1`, `NaN`, `1e9`, and missing fields. |
-| P0.4 | **Injectable RNG + clock** in repositories (default `crypto.randomInt` and `Date.now`, seeded/fake in tests). | T: deterministic harvest yields under seed. Production code still uses crypto (grep test bans `Math.random` in server). |
-| P0.5 | **Playwright harness**: `npm i -D @playwright/test` with `PLAYWRIGHT_BROWSERS_PATH=0` (browsers stay inside `node_modules`). `npm run e2e` boots the server on a temp DB with dev tools, plus Vite. A shared fixture fails a test on any `console.error`/`pageerror`. Smoke: create profile → plant → water → dev fast-forward → harvest → sell. | AC: `npm run e2e` is green and documented in the README. |
-| P0.6 | **Bug Bash 0** + `phase-0-complete` tag. | — |
+| S1.1 | **Starter Pacing & Friction Fixes.** Restore 3 starter plots (`plot_1`–`plot_3`) in `starterLayout.ts`; set starter Wheat `growthSeconds = 60`; shorten woodchop wait to 3s; clarify TopBar buttons (`Market`, `Build`, `Farm`). | T: starter layout overlap/count test, 60s wheat timer test, updated repo tests. |
+| S1.2 | **Procedural Audio Engine (`apps/web/src/audio/`).** WebAudio SFX (plant, water, harvest, golden harvest, coin, chop, level-up, order, click, error), gentle ambient/chiptune loop, Mute + Master/SFX/Music sliders in `GraphicsDrawer`, persisted in `localStorage`, auto-paused on tab hide & minigames. | T: `audioSettings.test.ts`; browser zero autoplay errors. |
+| S1.3 | **Floating Rewards & HUD Juice.** Non-interactive floating labels (`+3 Wheat`, `+10 XP`, `+24 B`, `✨ GOLDEN HARVEST!`) + animated HUD counter pulse on gain; respects `prefers-reduced-motion`. | AC: harvest, sell, chop, order, boat, and minigame show feedback. |
+| S1.4 | **Stylized 4-Stage Crop Meshes & Golden Harvest Procs.** Distinct 4-stage instanced low-poly meshes per crop + wet/dry soil + mature sway. Server `crypto.randomInt` 6% Golden Harvest proc awards bonus Farm Bucks + XP (0 HG). | T: Golden Harvest math/solvency & deterministic seeded test; dispose audit on world meshes. |
+| S1.5 | **World Status Bubbles, Tooltips & "Ready" Chip.** ~6 Hz projected status bubbles above plots (`💧`, `🌾`, `♻`, countdown badge), hover/tap countdown tooltip, TopBar `"🌾 X Ready"` chip panning to plots. | E2E: Ready chip & bubbles visible with zero console errors. |
+| S1.6 | **1-Tap Smart Farming, Swipe Batching & Dynamic Hotbar (`BUG-004`).** Equipped-tool single tap on plots, drag-swipe farming via atomic `POST /api/profiles/:id/plots/batch`, dynamic hotbar listing all unlocked seeds. | T: batch partial-failure (shed full mid-batch) atomic test; E2E swipe/batch harvest. |
+| S1.7 | **Level-Up Celebration & Actionable Error Toasts (`BUG-006`).** Shared `LEVEL_UNLOCKS` table + celebratory Level-Up modal + animated XP bar. Map every `DomainError` code to actionable friendly toast positioned cleanly on mobile. | T: `LEVEL_UNLOCKS` consistency test + error code coverage test. |
+| S1.8 | **Settings Persistence.** Persist graphics filters, audio settings, and camera preset in `localStorage`. | T: unit test for settings store. |
+| S1.9 | **Sprint 1 Bug Bash & Playtest A.** Full E2E + desktop/mobile screenshots + tag `sprint-1-complete`. | Zero console errors. |
 
-### Phase 1 — Game Feel & Clarity ("make what exists satisfying")
-| ID | Task | AC / T |
+### Sprint 2 — Goals, Onboarding & Passive Water
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P1.1 | **Audio engine** (`apps/web/src/audio/`): procedural WebAudio SFX for plant, water, harvest pop, coin, chop, level-up, UI click, error, order complete. Gentle ambient loop (birds/wind by day, crickets at night) plus a simple chiptune music track. Master/SFX/music sliders + mute, persisted to localStorage, auto-paused on tab hide and during minigames/ads. | T: unit-test the settings store. Browser: no autoplay errors (audio starts on first gesture). |
-| P1.2 | **Floating rewards & particles**: on server-confirmed results, projected HTML labels ("+3 Wheat", "+12 XP", "+40 B") and a coin/icon fly-to-HUD-counter animation. Counters tick up. | AC: harvest, sell, chop and order completion all show feedback. Respect reduced-motion. |
-| P1.3 | **Crop stage visuals**: 4 growth stages per crop (instanced), dry vs wet soil tint, withered look, mature bob/sparkle. Verify against the existing ValleyWorld code first and only fill the gaps. | Visual check of all 7 crops × stages via the dev inspector. Dispose audit. |
-| P1.4 | **Status bubbles + tooltips**: non-interactive sprite icons above plots/trees (needs water / ready / withered / chop ready). The hover/tap tooltip shows the crop name, a live countdown and the wither deadline. HUD shows a "X ready" chip that pans the camera to the ready plots. | E2E: the tooltip countdown decreases. |
-| P1.5 | **Level-up moment**: shared `LEVEL_UNLOCKS` table. A modal shows the new level and the unlocked crops/buildings/slots with icons. The XP bar animates. | T: `LEVEL_UNLOCKS` is consistent with crop/building unlock levels (test cross-checks configs). |
-| P1.6 | **Smart tap + swipe farming**: the context action auto-picks (empty → seed picker with all unlocked seeds, dry → water, mature → harvest, withered → compost). Drag across plots to water/harvest/plant many. New `POST /plots/batch` runs all actions in one transaction and returns per-plot results. Dynamic hotbar lists unlocked seeds. | T: batch partial failure (shed full mid-batch) is handled atomically per action with the correct results. E2E: swipe-harvest 3 plots. |
-| P1.7 | **Helpful errors**: map `DomainError` codes to friendly toasts with a fix action ("Shed full — [Sell] [Upgrade]", "Not enough water — [Well]"). | T: every DomainError code has a message mapping (test enumerates codes). |
-| P1.8 | **Settings persistence** for graphics filters, audio and camera preset. | — |
-| P1.9 | **Bug Bash 1** + playtest script A (section 6). | — |
+| S2.1 | **Backed-Water Solvency Ledger (D1).** Track `backed_water_spent` (ads/minigames/offerwalls) and `gold_minted_total`; enforce `gold_minted_total + amount <= 2.18 * backed_water_spent` on every HG mint (falling back to Bucks when capped). | T: free-water inflow simulation never breaches ceiling or Zero Free Fiat. |
+| S2.2 | **Rain Barrel (Passive Free Water).** Regenerates `1.0 W / 20 min` (cap `6 W`, upgradable to `12 W` / `15 min`), tap-to-collect with ready bubble. | T: deterministic regen math with fake clock. |
+| S2.3 | **Server Quest Engine (`QuestRepository`).** Shared `QUEST_DEFS`, atomic `emitGameEvent` inside repository transactions, idempotent `POST /quests/:id/claim`. | T: atomic progress, prerequisite gating, double-claim rejection. |
+| S2.4 | **Guided 10-Step Tutorial Chain.** First ~8 min to Lv 3 (plant → water → harvest → sell → buy seeds → chop → Rain Barrel → truck order → Well minigame → buy plot/upgrade shed). Farmer speech bubble, pulsing highlight, skippable, reload-resumable. Bucks/seeds/XP only. | E2E: fresh profile completes tutorial with dev fast-forward. |
+| S2.5 | **Daily Tasks, 7-Day Login Streak & Quest HUD Tracker.** Top 3 active quests pinned to HUD (tap to pan), 3 rotating UTC daily tasks, 7-day escalating streak calendar. | T: UTC rollover, streak break, double-claim protection. |
+| S2.6 | **Achievements (~30), Farm Almanac (Farmhouse Landmark) & Bug Bash 2.** Click Main Farmhouse for Homestead Hub (Daily Streak, Almanac, Stats, Achievements unlocking cosmetics). Tag `sprint-2-complete`. | T: retroactive evaluation from lifetime stats; Playtest B. |
 
-### Phase 2 — Goals & Onboarding
-| ID | Task | AC / T |
+### Sprint 3 — Hay Day Production Core, Animals & Tools
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P2.1 | **Quest engine (server)**: shared `QUEST_DEFS` (id, prerequisites, objectives such as `plant:wheat x3`, `harvest:any x10`, `sell`, `chop`, `deliver_order`, `reach_level`, `build:<kind>`, `feed_animal`, `craft:<item>`, plus rewards). New `QuestRepository` with an `emitGameEvent(tx, profileId, event)` hook called **inside existing transactions** by all repositories. `POST /quests/:id/claim` is idempotent. | T: progress increments are atomic with the action, a claim cannot happen twice, and prerequisites gate visibility. |
-| P2.2 | **Tutorial chain** (≈10 quests, first ~10 min, reaches Lv 3): plant → water → harvest → sell → buy seeds → chop tree → deliver first truck order → upgrade shed → play a minigame → buy a plot. UI: farmer speech bubble, a pulsing highlight on the target element/world object, skippable, and resumable after reload. Tutorial rewards are generous Bucks/seeds/XP and never HG. | E2E: complete the tutorial from a fresh profile with dev fast-forward. |
-| P2.3 | **Quest log + HUD tracker** (top 3 active quests, tap to pan the camera to the target). | Mobile layout check. |
-| P2.4 | **Daily tasks + login streak**: 3 rotating daily tasks (server reset at 00:00 UTC, seeded per profile/day), 7-day streak calendar with escalating rewards (Bucks, seeds, decor, and Water per decision D1). | T: day rollover, streak break, double-claim protection with a fake clock. |
-| P2.5 | **Achievements (~30) + Farm Almanac** (discovered items, lifetime stats, badges). Achievement rewards include cosmetics (used in P7.4). | T: retroactive evaluation from lifetime counters. |
-| P2.6 | **Bug Bash 2** + playtest script B. | — |
+| S3.1 | **Generalized Item Registry (`ITEM_DEFS`).** Unified crops, seeds, feeds, animal products, crafted goods, materials; generalized Shed, Market sell, Inventory UI. | T: shed slot calculation across all categories. |
+| S3.2 | **Recursive Embedded Water & Gold Ceiling.** Recursive `embeddedWater(itemKey)` enforcing `maxGold <= 2.18 * embeddedWater` across multi-step recipes. | T: property test over every recipe. |
+| S3.3 | **Production Building Framework (`ProductionRepository`).** `buildings` & `production_jobs` tables, 2→5 queue slots, atomic start/collect, boost-aware timer hook, station UI. | T: double-collect, full queue, missing inputs, full shed on collect. |
+| S3.4 | **Windmill → Feed Mill (Lv 3 + Repaired Barn).** Chicken Feed, Pig Mash, Sheep Feed, Cow Fodder, Recovery Tonic. | T: recipe validation tests. |
+| S3.5 | **Repaired Barn → Animal Husbandry (`AnimalRepository`).** Coop (Lv 3), Pig Pen (Lv 5), Sheep Pasture (Lv 7), Cow Stall (Lv 10); 3→6 animals/pen wandering in 3D, feed + water → cycle → collect; Dormant/Sick revival via Recovery Tonic (no permadeath). | T: lifecycle, dormant transition, tonic revive; E2E coop → eggs. |
+| S3.6 | **Crafting Stations (4 Stations, ~16 Recipes).** Bakery (Lv 4), Preserves Kitchen (Lv 6), Loom (Lv 8), Dairy (Lv 10). | T: recipe unlock levels consistent with input unlock levels. |
+| S3.7 | **Materials Loop & Forge Tool Upgrades.** Mine → Quarry (stone), Sawmill (wood → planks), Forge tool upgrades (`Copper → Iron → Gold` Hoe/Can/Axe). | T: upgrade costs, insufficient materials, AoE/bonus mechanics. |
+| S3.8 | **Full-Graph Orders & Boat + Streak Bonus.** Unlocked & buildable item weighting, order refresh timer, 3-order Hot Streak bonus. | T: 1,000-seed fuzz test across Lv 1–30 never generates impossible orders. |
+| S3.9 | **Sprint 3 Bug Bash & Playtest C.** E2E production chain + tag `sprint-3-complete`. | Zero console errors. |
 
-### Phase 3 — Production Depth (the Hay Day core)
-| ID | Task | AC / T |
+### Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P3.1 | **Item registry**: shared `ITEM_DEFS` (key, name, category `crop/seed/feed/animal_product/crafted/material`, shed slots, sell Bucks, icon). Generalize `calculateShedUsed`, sell, orders and inventory UI to any item. Woodpile stays separate. | T: all existing tests still pass, and the shed calc covers new categories. |
-| P3.2 | **Embedded water & gold ceiling for crafted goods**: recursive `embeddedWater(item)` = Σ inputs + direct water. `maxGold(item) ≤ 2.18 × embeddedWater`. All HG sale paths use it. | T: property test over every recipe asserts the ceiling. A solvency sim covers chains. |
-| P3.3 | **Production building framework**: tables `buildings`, `production_jobs`. New PlacementKinds placed via edit mode + shop "Build" tab. Queue of 2 slots (upgradable to 5 with Bucks/planks). Start a job (consumes inputs atomically), collect when done, timers boost-aware (via P5.4 helper; stub as 1× until then). UI: station modal with recipes, queue, timers, a collect-all button and ready bubbles. | T: concurrency (double-collect), queue full, missing inputs, shed full on collect (job waits). |
-| P3.4 | **Feed Mill** (Lv 3, requires the repaired barn): Chicken Feed (wheat+corn… adjusted to early crops), Pig Mash, Sheep Feed, Cow Fodder. | T: recipe table tests. |
-| P3.5 | **Animals**: the repaired barn unlocks pens (Coop Lv 3, Pig Lv 5, Sheep Lv 7, Cow Lv 10 per SPEC). Pens hold 3→6 animals (buy each). Tap animal + feed (feed + water) → cycle → collect product. Dormant/Sick after grace, revived with a Recovery Tonic (craftable at the Feed Mill). Low-poly toon animals wander inside pens, sick ones get a visual. | T: full lifecycle, dormant transition timing, tonic revive, and no permadeath. E2E: buy coop → feed → fast-forward → collect eggs. |
-| P3.6 | **Crafting stations**: Bakery (Lv 4: bread, corn bread, pumpkin pie), Preserves Kitchen (Lv 6: tomato sauce, carrot juice, berry jam), Loom (Lv 8: wool → sweater, cotton fabric), Dairy (Lv 10: butter, cheese). ~16 recipes total. | T: every recipe is valid against ITEM_DEFS and its unlock level is ≤ the unlock level of all inputs. |
-| P3.7 | **Orders & boat use the whole item graph**: the generator picks from unlocked items weighted by level and current production capacity (never requests impossible items). Rebalance rewards. Add order expiry/refresh timer and a "complete 3 orders" streak bonus. | T: generator never picks locked items (fuzz 1,000 seeds × levels). |
-| P3.8 | **Materials loop**: Sawmill (wood → planks) and Quarry at the existing mine landmark (stone on a timer, pickaxe tool). Shed tiers 3+, zone unlocks and station upgrades require planks/stone. This gives woodcutting a purpose. | T: upgrade costs validated, insufficient materials rejected. |
-| P3.9 | **Bug Bash 3** + playtest script C. | — |
+| S4.1 | **Level Ladder to 30 + 4 Crops.** Strawberry (Lv 4), Sugarcane (Lv 8), Cotton (Lv 12), Sunflower (Lv 15); every level 2–30 unlocks ≥1 item/perk. | T: monotonic XP curve & non-empty `LEVEL_UNLOCKS` per level. |
+| S4.2 | **Zone Identity & Perennial Fruit Trees.** South Meadow (livestock), Pasture Clearing (large pens), West Orchard Terrace (Apple & Cherry regrowing trees) + camera reveal celebration. | T: perennial regrow cycles & zone bounds. |
+| S4.3 | **30-Day Economy Simulation (`economy.sim.test.ts`).** 3 archetypes (casual, engaged, minigame-heavy) asserting pacing targets (Lv 3 session 1, Lv 6 day 1, Lv 12 day 7, Lv 20 day 21, Lv 25+ day 30), no deadlocks, strict solvency. | Simulation green. |
+| S4.4 | **Balance Tuning Pass.** Adjust costs/timers/rewards until all simulation assertions pass. | — |
+| S4.5 | **Sprint 4 Bug Bash & Tag `sprint-4-complete`.** | — |
 
-### Phase 4 — Economy, Progression & Balance
-| ID | Task | AC / T |
+### Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P4.1 | **Backed-water solvency ledger** *(decision D1)*: profile tracks `backed_water_spent` (only revenue-sourced water: ads/minigames/offerwalls) and `gold_minted_total`. Every HG mint checks `gold_minted + amount ≤ 2.18 × backed_water_spent`. If over the limit, the sale is offered in Bucks only. This makes free water sources safe. | T: a sim with large free-water inflow never breaches the ceiling, and cashout min stays unreachable without revenue water (Zero Free Fiat). |
-| P4.2 | **Rain Barrel**: passive free water (≈1 W / 20 min, cap 6, upgradable to 12 / 15 min). Collect by tapping the barrel. | T: regen math with the fake clock. |
-| P4.3 | **Level ladder to 30** + complete `LEVEL_UNLOCKS` (something new every level). Add 4 crops to fill tiers: Strawberry (Lv 4), Sugarcane (Lv 8), Cotton (Lv 12, for the Loom), Sunflower (Lv 15). | T: every level 2–30 unlocks ≥1 thing, and the XP curve is monotonic. |
-| P4.4 | **Zone identity**: South Meadow (animal pen area), Pasture Clearing (large animals, sheep/cow), West Orchard Terrace (fruit trees: apple and cherry, multi-harvest perennials that regrow). Each zone unlock gets a reveal camera move + celebration. | T: fruit tree regrow cycles, zone placement bounds. |
-| P4.5 | **Economy simulation & tuning**: `sim/economy.sim.test.ts` runs 3 player archetypes (casual 3×10 min/day, engaged 6×15 min/day, minigame-heavy) for 30 days. Assert the pacing targets below + solvency + no negative balances + shed never deadlocks. Tune config numbers until green. | Pacing targets: Lv 3 in session 1 (~10 min), Lv 6 by day 1, Lv 12 by day 7, Lv 20 by day 21, Lv 25+ by day 30. |
-| P4.6 | **Bug Bash 4** + playtest script C (re-run with new balance). | — |
+| S5.1 | **Rain Catcher (10s reflex)** + pure logic tests + E2E hook. | Logic & E2E green. |
+| S5.2 | **Well Pump Rhythm (10s timing)** + pure logic tests + E2E hook (retire `Bucket Splash` placeholder so 6/6 tiles are playable). | Logic & E2E green. |
+| S5.3 | **Stub `AdProvider` & Geo/RPM Scaling.** Clean pre-roll/rewarded video mock (5s overlay, zero Google ad SDKs), Tier 1/2/3 water caps (`<= 0.80 / 0.41 / 0.18 W`), optional 2× post-game video token. | T: unverified 2× rejected, tier caps enforced. |
+| S5.4 | **Server-Authoritative 20× Rainstorm Boost (Speed-Only).** Shared `effectiveElapsed(start, now, boostWindows)` across crops/animals/stations (30m stackable to 8h, zero extra HG/Water), 3D rain particles + HUD timer. | T: overlap/partial/cap boost math; yield/HG unchanged. |
+| S5.5 | **Minigame Meta & Bug Bash 5 (`sprint-5-complete`).** Personal bests, first-play-of-day Bucks bonus, daily featured game. | — |
 
-### Phase 5 — Mini-Game Hub & Boosts (SPEC M4)
-| ID | Task | AC / T |
+### Sprint 6 — Living Valley
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P5.1 | **Rain Catcher** (10 s reflex, catch drops in a bucket): pure logic module + tests, matching the existing minigame structure. | T: logic tests. E2E: play a round via the test hook. |
-| P5.2 | **Well Pump Rhythm** (10 s timing). | Same. |
-| P5.3 | **Stub ad provider interface** (`AdProvider` with `showPreRoll`/`showRewarded`, mock implementation with a fake 5 s video overlay). Geo-tier mock config scales water per SPEC. Optional 2× post-game reward. Cooldown UI. No Google ad SDKs. | T: server rejects a 2× claim without a completed mock ad token, and the tier cap is enforced. |
-| P5.4 | **Rainstorm Boost (speed-only)**: shared `effectiveElapsed(start, now, boostWindows)` used by crops, animals and production. 30-min windows stack up to 8 h. 3D rain + HUD timer. | T: boost math edge cases (window overlaps, partial windows, stacking cap). Yield/HG unchanged under boost. |
-| P5.5 | **Minigame meta**: personal bests, first-play-of-day Bucks bonus, rotating "featured game" with a cosmetic reward. | — |
-| P5.6 | **Bug Bash 5**. | — |
+| S6.1 | **Decor Shop & Farm Beauty Score.** Instanced 1×1 decor + up to `+10% XP` beauty bonus + Scarecrow crow protection. | T: beauty calc, cap, placement validation. |
+| S6.2 | **Villager Visitors.** 2.5D sticker NPCs at homestead gate with requests (max 3 waiting). | T: spawn schedule, reject/replace, rewards. |
+| S6.3 | **Roadside Stand.** List up to 4 stacks (`±50%` price range), deterministic server-evaluated NPC buyers. | T: price bounds, sale timing, cancel refund. |
+| S6.4 | **Diegetic World Events.** Passing Rain Cloud (free non-backed water), Traveling Merchant (2h rare stock), Crow Raid (20s tap defense). | T: event scheduler & outcomes. |
+| S6.5 | **Real-Time Day/Night & Atmosphere (D4).** Local clock day/sunset/night + "Lock to Day" toggle, night lantern glow, fireflies. | FPS gate. |
+| S6.6 | **Sprint 6 Bug Bash & Playtest D (`sprint-6-complete`).** | — |
 
-### Phase 6 — Living World
-| ID | Task | AC / T |
+### Sprint 7 — Retention & Cozy Meta
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P6.1 | **Decor shop** (fences, paths, lanterns, scarecrow, flower beds, benches; 1×1 instanced). **Farm Beauty score** gives small bonuses (e.g., +1% XP per 50 beauty, capped at 10%). Scarecrow reduces crow events. | T: beauty calc, bonus cap, layout validation for decor. |
-| P6.2 | **Villager visitors**: 2.5D sticker NPCs walk to the farm gate with an item request (Bucks + XP, sometimes a decor reward). Max 3 waiting, spawn timer server-side. | T: spawn schedule, reject-and-replace, reward calc. |
-| P6.3 | **Roadside stand**: list up to 4 items at chosen prices (within ±50% of base). NPC buyers purchase over time (server evaluates on read using the deterministic schedule + RNG). | T: price bounds, sale timing, items return on cancel. |
-| P6.4 | **World events**: Passing Rain Cloud (waters dry plots for free and counts as non-backed water), Traveling Merchant (rare seeds/decor for Bucks, 2 h window), Crow Raid (tap crows within 20 s or lose 1 crop from an unprotected plot; scarecrows protect). | T: event scheduler, event outcomes server-side. |
-| P6.5 | **Atmosphere**: time of day follows real-world local time (option to lock to Day), weekly weather rotation, night lantern glow, fireflies. Verify mobile perf. | FPS gate. |
-| P6.6 | *(Stretch)* **Fishing at dock**: timing minigame for fish → Preserves recipes. | — |
-| P6.7 | **Bug Bash 6** + playtest script D. | — |
+| S7.1 | **Offline Summary Modal.** Server-computed digest from timestamps ("While you were away"). | T: fake-clock digest test. |
+| S7.2 | **Harvest Wheel.** Free every 4h + 3 ad spins/day, crypto RNG, visible odds, EV `<= 60%`. | T: EV math, cooldown, seeded RNG distribution. |
+| S7.3 | **Mystery Crates.** Farm Bucks only, visible drop table, 15-crate pity guarantee. | T: pity guarantee test. |
+| S7.4 | **Farmer Cosmetics.** Hat/shirt palettes + custom farm name sign unlocked via achievements/streaks. | — |
+| S7.5 | **Sprint 7 Bug Bash (`sprint-7-complete`).** | — |
 
-### Phase 7 — Retention & Meta (SPEC M7)
-| ID | Task | AC / T |
+### Sprint 8 — Monetization & Payout Rails (Stubbed S2S, SPEC M5–M6)
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P7.1 | **Offline summary**: "While you were away" modal (crops ready, withered, animals hungry, jobs finished, boat arrived, visitors). Computed server-side from timestamps. | T: summary from a fake-clock scenario. |
-| P7.2 | **Harvest Wheel** (free every 4 h + 3 ad spins/day, EV ≤ 60%, crypto RNG, visible odds). | T: EV computed from the table ≤ cap, spin cooldown, RNG distribution test with seeded RNG. |
-| P7.3 | **Mystery crates** (Bucks only, visible drop table, 15-crate pity). | T: pity guarantee. |
-| P7.4 | **Cosmetics**: farmer hat/shirt colors, farm name sign, unlocked via achievements/streaks. | — |
-| P7.5 | *(Stretch)* **Seasonal event framework**: 7-day event with an event item, a reward track and themed decor. | — |
-| P7.6 | **Bug Bash 7**. | — |
+| S8.1 | **Offerwall/Survey Adapters & S2S Mock.** Torox/Lootably/TimeWall/CPX/BitLabs interfaces + local simulator, Water-only credits (`~220 W/$1`), HMAC + `transaction_id` dedupe, 14-day `pending_gold` (`>$0.50`). | T: bad HMAC, replay, pending clearance. |
+| S8.2 | **Local Account Binding.** Email + password hashed with `crypto.scrypt`, required before offer credit or cashout. | T: auth tests. |
+| S8.3 | **Cashout Queue & 24h Circuit Breaker.** Atomic withdrawal ledger (`$1` crypto / `$5` PayPal-GC), dev-gated admin queue, auto-pause at `24h Withdrawals > 0.60 * 24h Revenue`. | T: breaker trigger & concurrent double-spend prevention. |
+| S8.4 | **Sprint 8 Bug Bash + Full Solvency Sim (`sprint-8-complete`).** | — |
 
-### Phase 8 — Monetization Rails (SPEC M5–M6, stubbed providers)
-| ID | Task | AC / T |
+### Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
+| ID | Task | Acceptance Criteria & Tests |
 |---|---|---|
-| P8.1 | Offerwall/survey adapter interface + local mock simulator page. Water-only S2S postback route with HMAC + `transaction_id` dedupe + `pending_gold` holds per SPEC. | T: bad signature, replay, pending clearance. |
-| P8.2 | Local account binding (email+password hashed with `crypto.scrypt`), required before offer credit/withdrawal. | T: auth tests. |
-| P8.3 | Cashout UI + atomic withdrawal ledger + admin review page (dev-gated) + 24 h circuit breaker. | T: breaker trips at 0.60 × revenue, and there is no double-spend under concurrent requests. |
-| P8.4 | **Bug Bash 8** + full solvency sim including offer revenue. | — |
-
-### Phase 9 — Polish & Ship
-| ID | Task | AC / T |
-|---|---|---|
-| P9.1 | **Title screen & flow**: main menu, profile select/create, loading screen with tips, credits, How-to-Play. | E2E: cold start → play. |
-| P9.2 | **Mobile UX pass** at 390×844, 768×1024, 1440×900: thumb targets ≥44 px, modals scroll, no HUD overlap, 16–24 px ad gutter preserved. | Screenshots for every modal at 3 sizes. |
-| P9.3 | **Performance pass**: lazy-load minigames (code split), instancing audit, dispose audit (open/close every modal and minigame 20× and check that `renderer.info` memory is stable), FPS ≥55 on desktop and mobile emulation with shadows/bloom off. | Automated perf test via `renderer.info` in e2e. |
-| P9.4 | **Accessibility**: keyboard shortcuts (1–9 hotbar, E edit, Esc close), colorblind-safe status icons (shape + color), reduced motion, aria labels on HUD. | — |
-| P9.5 | **Golden-path regression**: e2e plays Lv 1 → Lv 10 with dev fast-forward, touching every system (crops, animals, 2 stations, orders, boat, minigame, quests, daily, decor, wheel). Plus the economy sim. Zero console errors. | Must be green. |
-| P9.6 | **Docs**: README (run, play, test), update SPEC/PROGRESS, `.env.example`. Final `v1.0.0` local tag. | — |
+| S9.1 | **Title Screen & Flow.** Main menu, profile selector/creator, loading tips, How-to-Play guide. | E2E: cold start → play. |
+| S9.2 | **Responsive Mobile UX Pass.** `390×844`, `768×1024`, `1440×900` screenshots, `>= 44px` tap targets, `>= 20px` ad gutter, zero HUD overlap. | Screenshots verified. |
+| S9.3 | **Performance & Memory-Leak Pass.** Code-split minigames, instancing audit, open/close 20× `renderer.info` leak test, `>= 55 FPS`. | Automated E2E perf test. |
+| S9.4 | **Accessibility.** Keyboard shortcuts (`1–9`, `E`, `Esc`), shape+color status icons, `prefers-reduced-motion`, ARIA labels. | — |
+| S9.5 | **Lv 1→10 Golden-Path Regression E2E.** Full playthrough touching every core system + economy sim, zero console errors. | Green. |
+| S9.6 | **Optional Stretch (D3).** Dock Fishing minigame + 7-day Seasonal Event framework. | Logic & E2E green. |
+| S9.7 | **Final Docs & `v1.0.0` Local Tag.** Update README, SPEC, PROGRESS, `.env.example`, tag `v1.0.0`. | Clean working tree. |
 
 ---
 
-## 5. Dependency Map
-
-```mermaid
-flowchart LR
-    P0["P0 Foundation"] --> P1["P1 Game Feel"]
-    P0 --> P2["P2 Goals"]
-    P1 --> P2
-    P2 --> P3["P3 Production"]
-    P3 --> P4["P4 Economy & Balance"]
-    P0 --> P5["P5 Minigames & Boost"]
-    P4 --> P6["P6 Living World"]
-    P5 --> P6
-    P6 --> P7["P7 Retention"]
-    P4 --> P8["P8 Monetization Rails"]
-    P7 --> P9["P9 Polish & Ship"]
-    P8 --> P9
-```
-
-> P5 only depends on P0, so if a P3 task is BLOCKED the loop can pull P5 tasks forward.
-
----
-
-## 6. Bug Sweep & Playtest Scripts
-
-### Per-task 5-minute sweep checklist
-- [ ] Reload the page: state persists and nothing duplicates.
-- [ ] Double-click every new button fast: no double spend (server idempotency).
-- [ ] Try the action with insufficient resources: friendly error, no state change.
-- [ ] Open/close the new modal 5× and check the console (no errors, no warnings flood).
-- [ ] Mobile 390×844: the new UI fits, scrolls, and has tappable targets.
-- [ ] Existing golden-path e2e still green.
-
-### Phase playtest scripts (run via browser subagent or Playwright with screenshots)
-- **A (feel)**: new profile → plant 3 → water → fast-forward → swipe-harvest → sell. Expect sounds, floating numbers, bubbles, and level-up modal.
-- **B (onboarding)**: fresh profile completes the tutorial without dev tools except fast-forward. Time it (target ≤ 12 real minutes of interaction).
-- **C (production)**: Lv 3 → repair barn → coop → feed mill → chicken feed → eggs → bakery → deliver an order containing a crafted item → boat crate.
-- **D (world)**: place decor, see the beauty bonus, serve a visitor, sell at the stand, trigger each world event via the dev inspector.
-
-Each script ends with: console error count = 0, screenshots saved to `scratch/playtests/<phase>/`.
-
----
-
-## 7. Definition of "Finished Game"
-- [ ] A new player knows what to do at every moment (tutorial → quests → dailies → long goals).
-- [ ] ≥ 3 production layers (crops → feed/animals → crafted goods) feeding orders, boat, visitors and the stand.
-- [ ] 30 levels, each unlocking something. 4 zones with distinct content.
-- [ ] Every action has audio + visual feedback. Ready states are visible at a glance.
-- [ ] 6 playable minigames with server-enforced caps/cooldowns/round tokens.
-- [ ] Daily login, daily tasks, achievements, offline summary, wheel and crates.
-- [ ] Solvency invariant enforced on the server and proven by a 30-day simulation.
-- [ ] `npm run typecheck`, `npm test`, `npm run e2e` are green, the golden path runs Lv 1→10, and there are zero console errors.
-- [ ] Mobile and desktop verified, FPS targets met, no WebGL leaks.
-
----
-
-## 8. Locked Decisions
+## 5. Locked Decisions
 
 | # | Decision | Status | Resolution |
 |---|---|---|---|
-| **D1** | Allow **free water** (rain barrel, daily rewards, rain cloud events) protected by the backed-water solvency ledger (P4.1)? | **Locked** | **Yes.** HG stays revenue-backed via `backed_water_spent`, so Zero Free Fiat holds. |
-| **D2** | Phase 8 monetization: stub-only (mock providers) or wire real provider sandboxes? | **Locked** | **Stub-only** for v1.0. Real provider keys come later. |
-| **D3** | Include stretch items (P6.6 Fishing, P7.5 Seasonal events)? | **Locked** | Included as optional tasks after P9.5. |
-| **D4** | Real-time day/night tied to the clock vs the current cycle? | **Locked** | Real-time local clock, with a "Lock to Day" option. |
+| **D1** | Allow **free water** (rain barrel, daily rewards, rain cloud events) protected by the backed-water solvency ledger? | **Locked** | **Yes.** HG stays revenue-backed via `backed_water_spent`, so Zero Free Fiat holds. |
+| **D2** | Monetization providers in v1.0: stub-only vs live keys? | **Locked** | **Stub-only** for v1.0. Real provider keys added later. |
+| **D3** | Include stretch items (Dock Fishing, Seasonal Events)? | **Locked** | Included as optional tasks (`S9.6`) after `S9.5`. |
+| **D4** | Real-time day/night tied to clock vs manual cycle? | **Locked** | Real-time local clock, with a "Lock to Day" option. |
 
-> Suggested loop kickoff prompt (paste with `/goal`): *"Execute GAMEPLAY_PLAN.md using the Agent Loop Protocol in section 3. Start at PROGRESS.md 'Next Task'. Do not stop until section 7 is fully checked or every remaining task is BLOCKED with a reason."*
+> Suggested loop kickoff prompt (paste with `/goal`): *"Execute GAMEPLAY_PLAN.md using the Agent Loop Protocol in section 3. Start at PROGRESS.md 'Next Task'. Do not stop until Sprint 9 is complete or every remaining task is BLOCKED with a reason."*
