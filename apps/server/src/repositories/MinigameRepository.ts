@@ -12,6 +12,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { emitGameEventInTx } from './QuestRepository.js';
 import { creditBackedWaterInTx } from './solvency.js';
 
 function round4(val: number): number {
@@ -244,6 +245,7 @@ export class MinigameRepository {
           ),
           nowMs,
         );
+      emitGameEventInTx(this.db, profileId, 'minigame_complete', 1, nowMs);
     });
 
     const snapshot: ProfileSnapshot = this.farmRepo.getProfileSnapshot(profileId, nowMs);

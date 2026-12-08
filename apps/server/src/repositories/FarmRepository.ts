@@ -64,6 +64,7 @@ import {
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
+import { emitGameEventInTx, loadQuestStateSnapshot } from './QuestRepository.js';
 import {
   mintGoldWithCapInTx,
   spendWaterInTx,
@@ -147,6 +148,10 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM truck_orders WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM boat_contracts WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM minigame_rounds WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM quest_progress WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM profile_stats WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM daily_streaks WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM unlocked_cosmetics WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -325,6 +330,7 @@ export class FarmRepository {
       minigameDailyCap: minigameStatus.dailyCap,
       nextMinigameAvailableAtMs: minigameStatus.nextAvailableAtMs,
       rainBarrel,
+      quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       serverTimeMs: nowMs,
     };
   }
@@ -358,6 +364,7 @@ export class FarmRepository {
         .run(totalCost, nowMs, profileId);
       this.adjustInventory(profileId, `seed:${cropId}`, quantity);
       this.insertLedger(profileId, 'buy_seeds', 0, -totalCost, 0, 0, { cropId, quantity }, nowMs);
+      emitGameEventInTx(this.db, profileId, 'buy_seed', quantity, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -406,6 +413,7 @@ export class FarmRepository {
         .run(cropId, nowMs, profileId, plotId);
       this.db.prepare('UPDATE profiles SET updated_at_ms = ? WHERE id = ?').run(nowMs, profileId);
       this.insertLedger(profileId, 'plant_crop', 0, 0, 0, 0, { plotId, cropId }, nowMs);
+      emitGameEventInTx(this.db, profileId, 'plant_crop', 1, nowMs);
       this.distributeSprinklerWaterInternal(profileId, nowMs);
     });
 
@@ -448,6 +456,7 @@ export class FarmRepository {
         { plotId, cropId, backedUsed },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'water_plot', 1, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -534,6 +543,10 @@ export class FarmRepository {
         { plotId, cropId, quantity: yieldQty, xpGained, goldenHarvest, bonusBucks },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'harvest_crop', 1, nowMs);
+      if (goldenHarvest) {
+        emitGameEventInTx(this.db, profileId, 'golden_harvest', 1, nowMs);
+      }
     });
 
     return {
@@ -727,8 +740,10 @@ export class FarmRepository {
         this.db
           .prepare('UPDATE profiles SET xp = ?, level = ?, updated_at_ms = ? WHERE id = ?')
           .run(currentXp, currentLevel, nowMs, profileId);
+        emitGameEventInTx(this.db, profileId, 'harvest_crop', harvestedCount, nowMs);
       }
       if (plantedCount > 0) {
+        emitGameEventInTx(this.db, profileId, 'plant_crop', plantedCount, nowMs);
         this.distributeSprinklerWaterInternal(profileId, nowMs);
       }
     });
@@ -844,6 +859,7 @@ export class FarmRepository {
           nowMs,
         );
       }
+      emitGameEventInTx(this.db, profileId, 'sell_crop', quantity, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -954,6 +970,7 @@ export class FarmRepository {
         { treeId, xpGained: FOREST_WOOD_CONFIG.xpPerChop },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'chop_tree', 1, nowMs);
     });
 
     return { snapshot: this.getProfileSnapshot(profileId, nowMs), woodGained };
@@ -991,6 +1008,7 @@ export class FarmRepository {
         { newTier: nextTier.tier, capacity: nextTier.capacity },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'upgrade_shed', 1, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -1044,6 +1062,7 @@ export class FarmRepository {
         { shedBonus: BARN_REPAIR_CONFIG.shedBonusCapacity },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'repair_barn', 1, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -1199,6 +1218,7 @@ export class FarmRepository {
         { plotId: placed.id, gridX: placed.gridX, gridZ: placed.gridZ },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'buy_plot', 1, nowMs);
     });
 
     return {
@@ -1308,6 +1328,7 @@ export class FarmRepository {
         { sprinklerId: supplier.id, plotId, cropId, waterCost: crop.waterCost, backedUsed },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'water_plot', 1, nowMs);
     }
   }
 
@@ -1367,6 +1388,7 @@ export class FarmRepository {
         { zoneId },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'unlock_zone', 1, nowMs);
     });
 
     return this.getProfileSnapshot(profileId, nowMs);
@@ -1984,6 +2006,7 @@ export class FarmRepository {
         },
         nowMs,
       );
+      emitGameEventInTx(this.db, profileId, 'truck_order_complete', 1, nowMs);
 
       const slotIndex = Number(row.slot_index);
       const isPremium = Boolean(row.is_premium);
@@ -2157,6 +2180,12 @@ export class FarmRepository {
         );
       } else {
         this.db.prepare('UPDATE profiles SET updated_at_ms = ? WHERE id = ?').run(nowMs, profileId);
+      }
+      if (crateFilled) {
+        emitGameEventInTx(this.db, profileId, 'boat_crate_loaded', 1, nowMs);
+      }
+      if (boatDeparted) {
+        emitGameEventInTx(this.db, profileId, 'boat_contract_complete', 1, nowMs);
       }
     });
 

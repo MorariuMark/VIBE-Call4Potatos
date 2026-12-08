@@ -1,3 +1,5 @@
+import type { QuestStateSnapshot } from './quests.js';
+
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 
 export type ZoneId =
@@ -251,6 +253,7 @@ export interface ProfileSnapshot {
   minigameDailyCap: number;
   nextMinigameAvailableAtMs: number | null;
   rainBarrel: RainBarrelSnapshot;
+  quests: QuestStateSnapshot;
   serverTimeMs: number;
 }
 

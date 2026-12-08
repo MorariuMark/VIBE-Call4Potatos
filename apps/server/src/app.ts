@@ -10,6 +10,7 @@ import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
+import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import {
   assertCropId,
@@ -36,6 +37,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const minigameRepo = new MinigameRepository(db, repo, runtime);
   const plotBatchRepo = new PlotBatchRepository(db, repo, runtime);
   const rainBarrelRepo = new RainBarrelRepository(db, repo, runtime);
+  const questRepo = new QuestRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -336,6 +338,25 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/rain-barrel/upgrade', async (req) => {
     const { id } = req.params as { id: string };
     return { profile: rainBarrelRepo.upgrade(id) };
+  });
+
+  app.post('/api/profiles/:id/quests/:questId/claim', async (req) => {
+    const { id, questId } = req.params as { id: string; questId: string };
+    const cleanQuestId = assertNonEmptyString(questId, 'questId', 64);
+    const body = (req.body ?? {}) as { periodKey?: unknown };
+    const periodKey =
+      body.periodKey === undefined ? undefined : assertNonEmptyString(body.periodKey, 'periodKey', 32);
+    return questRepo.claimQuest(id, cleanQuestId, periodKey);
+  });
+
+  app.post('/api/profiles/:id/tutorial/skip', async (req) => {
+    const { id } = req.params as { id: string };
+    return { profile: questRepo.skipTutorial(id) };
+  });
+
+  app.post('/api/profiles/:id/daily-streak/claim', async (req) => {
+    const { id } = req.params as { id: string };
+    return questRepo.claimDailyStreak(id);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

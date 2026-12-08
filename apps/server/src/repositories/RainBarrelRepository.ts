@@ -7,6 +7,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { emitGameEventInTx } from './QuestRepository.js';
 import { creditFreeWaterInTx } from './solvency.js';
 
 /**
@@ -71,6 +72,7 @@ export class RainBarrelRepository {
           JSON.stringify({ tier, backed: false }),
           nowMs,
         );
+      emitGameEventInTx(this.db, profileId, 'rain_barrel_collect', 1, nowMs);
     });
 
     return {

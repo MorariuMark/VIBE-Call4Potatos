@@ -16,6 +16,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { emitGameEventInTx } from './QuestRepository.js';
 import { spendWaterInTx } from './solvency.js';
 
 function round4(val: number): number {
@@ -194,6 +195,7 @@ export class PlotBatchRepository {
         cropId: targetCropId,
         batch: true,
       }, nowMs);
+      emitGameEventInTx(this.db, profileId, 'plant_crop', 1, nowMs);
       return {
         result: { plotId: item.plotId, action: 'plant', ok: true },
         nextState: state,
@@ -217,6 +219,7 @@ export class PlotBatchRepository {
         backedUsed,
         batch: true,
       }, nowMs);
+      emitGameEventInTx(this.db, profileId, 'water_plot', 1, nowMs);
       return {
         result: { plotId: item.plotId, action: 'water', ok: true },
         nextState: { ...state, water: nextWater },
@@ -263,6 +266,10 @@ export class PlotBatchRepository {
         bonusBucks: bonus.bonusBucks,
         batch: true,
       }, nowMs);
+      emitGameEventInTx(this.db, profileId, 'harvest_crop', 1, nowMs);
+      if (goldenHarvest) {
+        emitGameEventInTx(this.db, profileId, 'golden_harvest', 1, nowMs);
+      }
 
       return {
         result: {

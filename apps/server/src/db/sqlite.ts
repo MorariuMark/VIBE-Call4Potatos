@@ -46,6 +46,7 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       barn_repaired INTEGER NOT NULL DEFAULT 0,
       rain_barrel_tier INTEGER NOT NULL DEFAULT 1,
       rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0,
+      tutorial_skipped INTEGER NOT NULL DEFAULT 0,
       auto_harvest INTEGER NOT NULL DEFAULT 0,
       auto_plant_mode TEXT NOT NULL DEFAULT 'none',
       auto_plant_crop_id TEXT,
@@ -174,6 +175,52 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
 
     CREATE INDEX IF NOT EXISTS idx_minigame_rounds_profile_completed
       ON minigame_rounds(profile_id, completed_at_ms);
+
+    CREATE TABLE IF NOT EXISTS quest_progress (
+      profile_id TEXT NOT NULL,
+      quest_id TEXT NOT NULL,
+      period_key TEXT NOT NULL DEFAULT 'lifetime',
+      progress INTEGER NOT NULL DEFAULT 0,
+      completed_at_ms INTEGER,
+      claimed_at_ms INTEGER,
+      PRIMARY KEY (profile_id, quest_id, period_key),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS profile_stats (
+      profile_id TEXT PRIMARY KEY,
+      crops_planted INTEGER NOT NULL DEFAULT 0,
+      plots_watered INTEGER NOT NULL DEFAULT 0,
+      crops_harvested INTEGER NOT NULL DEFAULT 0,
+      golden_harvests INTEGER NOT NULL DEFAULT 0,
+      crops_sold INTEGER NOT NULL DEFAULT 0,
+      seeds_bought INTEGER NOT NULL DEFAULT 0,
+      trees_chopped INTEGER NOT NULL DEFAULT 0,
+      rain_barrels_collected INTEGER NOT NULL DEFAULT 0,
+      truck_orders_completed INTEGER NOT NULL DEFAULT 0,
+      boat_crates_loaded INTEGER NOT NULL DEFAULT 0,
+      boat_contracts_completed INTEGER NOT NULL DEFAULT 0,
+      minigames_completed INTEGER NOT NULL DEFAULT 0,
+      plots_bought INTEGER NOT NULL DEFAULT 0,
+      zones_unlocked INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_streaks (
+      profile_id TEXT PRIMARY KEY,
+      current_streak INTEGER NOT NULL DEFAULT 0,
+      last_claim_utc_day TEXT,
+      last_claim_at_ms INTEGER,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS unlocked_cosmetics (
+      profile_id TEXT NOT NULL,
+      cosmetic_id TEXT NOT NULL,
+      unlocked_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, cosmetic_id),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
   `);
 
   const profileCols = new Set(
@@ -204,6 +251,9 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('rain_barrel_collected_at_ms')) {
     db.exec('ALTER TABLE profiles ADD COLUMN rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('tutorial_skipped')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN tutorial_skipped INTEGER NOT NULL DEFAULT 0;');
   }
 
   const sprinklerCols = new Set(
