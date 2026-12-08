@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildServer } from '../app.js';
 import { openSqliteDatabase } from '../db/sqlite.js';
 import { DomainError, FarmRepository } from '../repositories/FarmRepository.js';
+import { createSeededRuntime } from '../runtime.js';
 
 describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
   it('enables WAL mode and foreign_keys on file-backed SQLite and persists grid columns', () => {
@@ -39,8 +40,9 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
   it('runs full plant -> water -> premature block -> mature harvest -> sell Bucks/Gold flow', () => {
     const db = openSqliteDatabase(':memory:');
     try {
-      const repo = new FarmRepository(db);
       const t0 = 1_700_000_000_000;
+      const runtime = createSeededRuntime(1, t0);
+      const repo = new FarmRepository(db, runtime);
       const profile = repo.createProfile('Tester', t0);
 
       const planted = repo.plantCrop(profile.id, 'plot_1', 'wheat', t0);
@@ -59,6 +61,8 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
       expect(harvest.quantity).toBeGreaterThanOrEqual(2);
       expect(harvest.quantity).toBeLessThanOrEqual(4);
       expect(harvest.snapshot.inventory['crop:wheat']).toBe(harvest.quantity);
+      expect(harvest.goldenHarvest).toBe(false);
+      expect(harvest.bonusBucks).toBe(0);
       expect(harvest.snapshot.xp).toBe(10);
 
       const soldGold = repo.sellCrop(profile.id, 'wheat', 1, 'gold', t0 + 302_000);
@@ -66,6 +70,39 @@ describe('FarmRepository & Fastify M2 server-authoritative flows', () => {
 
       const soldBucks = repo.sellCrop(profile.id, 'wheat', 1, 'bucks', t0 + 303_000);
       expect(soldBucks.farmBucks).toBe(24);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('triggers Golden Harvest deterministically under hitting RNG with bonus Bucks & XP and zero extra HG', () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const t0 = 1_700_000_000_000;
+      const baseRuntime = createSeededRuntime(7, t0);
+      let calls = 0;
+      const goldenRuntime = {
+        now: () => t0,
+        randomUUID: () => baseRuntime.randomUUID(),
+        randomInt: (min: number, max: number) => {
+          calls += 1;
+          // Force roll = 0 (< 6%) on the 100-roll check, otherwise min
+          if (min === 0 && max === 100) return 0;
+          return min;
+        },
+      };
+      const repo = new FarmRepository(db, goldenRuntime);
+      const profile = repo.createProfile('GoldenTester', t0);
+      repo.plantCrop(profile.id, 'plot_1', 'wheat', t0);
+      repo.waterPlot(profile.id, 'plot_1', t0 + 1000);
+
+      const harvest = repo.harvestPlot(profile.id, 'plot_1', t0 + 1000 + 60_000);
+      expect(calls).toBeGreaterThan(0);
+      expect(harvest.goldenHarvest).toBe(true);
+      expect(harvest.bonusBucks).toBe(6);
+      expect(harvest.xpGained).toBe(15);
+      expect(harvest.snapshot.farmBucks).toBe(26);
+      expect(harvest.snapshot.harvestGold).toBe(0);
     } finally {
       db.close();
     }

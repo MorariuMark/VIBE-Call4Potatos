@@ -339,6 +339,17 @@ export interface AutoFarmRunResult {
   harvestedDetails: AutoFarmHarvestedDetail[];
 }
 
+export interface HarvestPlotResult {
+  profile: ProfileSnapshot;
+  harvested: {
+    cropId: CropId;
+    quantity: number;
+    xpGained: number;
+    goldenHarvest: boolean;
+    bonusBucks: number;
+  };
+}
+
 export interface DevPatchProfileRequest {
   water?: number;
   farmBucks?: number;

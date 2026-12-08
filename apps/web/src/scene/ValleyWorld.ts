@@ -33,6 +33,7 @@ export interface StarterPlotEntry {
   cropPreviewGroup: THREE.Group;
   stage: PlotCropStage;
   cropId: CropId | null;
+  progressBucket: number;
 }
 
 export interface WorldRefs {
@@ -42,7 +43,12 @@ export interface WorldRefs {
   glowingWindowMats: THREE.MeshToonMaterial[];
   lanternGlassMats: THREE.MeshToonMaterial[];
   nightPointLights: { light: THREE.PointLight; maxInt: number }[];
-  setPlotStage: (plotId: string, stage: PlotCropStage, cropId?: CropId | null) => void;
+  setPlotStage: (
+    plotId: string,
+    stage: PlotCropStage,
+    cropId?: CropId | null,
+    progress?: number,
+  ) => void;
   setForestTreeStanding: (treeId: string, standing: boolean) => void;
   setBarnRepaired: (repaired: boolean) => void;
   syncPlacements: (placements: PlacementRecord[]) => void;
@@ -665,6 +671,7 @@ export function buildValleyWorld(
   const starterPlotPlacements = STARTER_PLACEMENTS.filter((p) => p.kind === 'dirt_plot');
 
   const witheredMat = toonMat({ color: 0x544029 });
+  const seedMoundMat = toonMat({ color: 0x9b703c });
   const matureCropColors: Record<CropId, number> = {
     wheat: 0xf0be3c,
     potato: 0xc98e46,
@@ -687,85 +694,143 @@ export function buildValleyWorld(
   const divotGeo = new THREE.CylinderGeometry(0.18, 0.14, 0.018, 8);
   const clodGeo = new THREE.DodecahedronGeometry(0.064, 0);
   const dewGeo = new THREE.BoxGeometry(0.055, 0.03, 0.055);
-  const cropSproutGeo = new THREE.BoxGeometry(0.11, 0.22, 0.11);
-  const cropStemGeo = new THREE.BoxGeometry(0.14, 0.46, 0.14);
-  const cropWitheredGeo = new THREE.BoxGeometry(0.14, 0.34, 0.14);
-  const cropStdGeo = new THREE.BoxGeometry(0.2, 0.78, 0.2);
-  const cropCornGeo = new THREE.BoxGeometry(0.2, 1.05, 0.2);
-  const cropPumpkinGeo = new THREE.BoxGeometry(0.34, 0.48, 0.34);
+  const cropSeedGeo = new THREE.CylinderGeometry(0.07, 0.12, 0.08, 6);
+  const cropSproutGeo = new THREE.ConeGeometry(0.09, 0.24, 5);
+  const cropMidStemGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.44, 6);
+  const cropMidLeafGeo = new THREE.DodecahedronGeometry(0.16, 0);
+  const cropWitheredGeo = new THREE.BoxGeometry(0.12, 0.32, 0.12);
+  const cropWheatStalkGeo = new THREE.CylinderGeometry(0.04, 0.07, 0.72, 5);
+  const cropWheatHeadGeo = new THREE.ConeGeometry(0.11, 0.28, 6);
+  const cropBushGeo = new THREE.DodecahedronGeometry(0.24, 0);
+  const cropFruitGeo = new THREE.DodecahedronGeometry(0.11, 0);
+  const cropCarrotRootGeo = new THREE.ConeGeometry(0.11, 0.34, 6);
+  const cropCarrotTopGeo = new THREE.ConeGeometry(0.14, 0.28, 5);
+  const cropCornStalkGeo = new THREE.CylinderGeometry(0.06, 0.09, 1.02, 6);
+  const cropCornCobGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.28, 6);
+  const cropPumpkinGeo = new THREE.SphereGeometry(0.24, 8, 6);
+  const cropPumpkinStemGeo = new THREE.CylinderGeometry(0.04, 0.06, 0.14, 5);
+
+  const addGridInst = (
+    parent: THREE.Group,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    yPos: number,
+    rotZ = 0,
+    offsetX = 0,
+    offsetZ = 0,
+    scaleX = 1,
+    scaleY = 1,
+    scaleZ = 1,
+    castShadow = false,
+  ) => {
+    const slotStep = 0.82;
+    const startCoord = -1.5 * slotStep;
+    const inst = new THREE.InstancedMesh(geo, mat, 16);
+    inst.castShadow = castShadow;
+    let idx = 0;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        dummy.position.set(
+          startCoord + c * slotStep + offsetX,
+          yPos,
+          startCoord + r * slotStep + offsetZ,
+        );
+        dummy.rotation.set(0, 0, rotZ);
+        dummy.scale.set(scaleX, scaleY, scaleZ);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    parent.add(inst);
+  };
 
   const rebuildPlotCropPreview = (entry: StarterPlotEntry) => {
     while (entry.cropPreviewGroup.children.length > 0) {
       const child = entry.cropPreviewGroup.children[0];
       entry.cropPreviewGroup.remove(child);
     }
+    entry.cropPreviewGroup.rotation.z = 0;
     if (entry.stage === 'empty') return;
 
-    const slotStep = 0.82;
-    const startCoord = -1.5 * slotStep;
-    let geo: THREE.BufferGeometry;
-    let mat: THREE.Material;
-    let yPos: number;
-    let rotZ = 0;
-    let castShadow = false;
-
     if (entry.stage === 'planted_dry') {
-      geo = cropSproutGeo;
-      mat = leafDarkMat;
-      yPos = 0.11;
-    } else if (entry.stage === 'planted_wet') {
-      geo = cropStemGeo;
-      mat = leafBrightMat;
-      yPos = 0.23;
-    } else if (entry.stage === 'withered') {
-      geo = cropWitheredGeo;
-      mat = witheredMat;
-      yPos = 0.15;
-      rotZ = 0.45;
-    } else {
-      const cropId = entry.cropId ?? 'wheat';
-      mat = matureCropMats[cropId];
-      if (cropId === 'corn') {
-        geo = cropCornGeo;
-        yPos = 1.05 * 0.5;
-      } else if (cropId === 'pumpkin') {
-        geo = cropPumpkinGeo;
-        yPos = 0.48 * 0.5;
-      } else {
-        geo = cropStdGeo;
-        yPos = 0.78 * 0.5;
-      }
-      castShadow = true;
+      addGridInst(entry.cropPreviewGroup, cropSeedGeo, seedMoundMat, 0.04);
+      return;
     }
 
-    const inst = new THREE.InstancedMesh(geo, mat, 16);
-    inst.castShadow = castShadow;
-    let idx = 0;
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 4; c++) {
-        dummy.position.set(startCoord + c * slotStep, yPos, startCoord + r * slotStep);
-        dummy.rotation.set(0, 0, rotZ);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        inst.setMatrixAt(idx++, dummy.matrix);
+    if (entry.stage === 'planted_wet') {
+      if (entry.progressBucket === 0) {
+        addGridInst(entry.cropPreviewGroup, cropSproutGeo, leafBrightMat, 0.12);
+      } else {
+        addGridInst(entry.cropPreviewGroup, cropMidStemGeo, leafDarkMat, 0.22);
+        addGridInst(entry.cropPreviewGroup, cropMidLeafGeo, leafBrightMat, 0.44);
       }
+      return;
     }
-    inst.instanceMatrix.needsUpdate = true;
-    entry.cropPreviewGroup.add(inst);
+
+    if (entry.stage === 'withered') {
+      addGridInst(entry.cropPreviewGroup, cropWitheredGeo, witheredMat, 0.14, 0.55);
+      return;
+    }
+
+    const cropId = entry.cropId ?? 'wheat';
+    const mat = matureCropMats[cropId];
+    switch (cropId) {
+      case 'wheat':
+        addGridInst(entry.cropPreviewGroup, cropWheatStalkGeo, mat, 0.36, 0, 0, 0, 1, 1, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropWheatHeadGeo, mat, 0.78, 0, 0, 0, 1, 1, 1, true);
+        break;
+      case 'potato':
+        addGridInst(entry.cropPreviewGroup, cropBushGeo, leafDarkMat, 0.22, 0, 0, 0, 1, 0.75, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.1, 0, 0.12, 0.1, 1.15, 0.8, 1, false);
+        break;
+      case 'tomato':
+        addGridInst(entry.cropPreviewGroup, cropBushGeo, leafBrightMat, 0.3, 0, 0, 0, 1, 1.15, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.36, 0, 0.12, 0.08, 1, 1, 1, false);
+        break;
+      case 'carrot':
+        addGridInst(entry.cropPreviewGroup, cropCarrotRootGeo, mat, 0.16, Math.PI, 0, 0, 1, 1, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropCarrotTopGeo, leafBrightMat, 0.42, 0, 0, 0, 1, 1, 1, false);
+        break;
+      case 'corn':
+        addGridInst(entry.cropPreviewGroup, cropCornStalkGeo, leafDarkMat, 0.51, 0, 0, 0, 1, 1, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropCornCobGeo, mat, 0.68, 0.25, 0.1, 0, 1, 1, 1, true);
+        break;
+      case 'pumpkin':
+        addGridInst(entry.cropPreviewGroup, cropPumpkinGeo, mat, 0.2, 0, 0, 0, 1.1, 0.85, 1.1, true);
+        addGridInst(entry.cropPreviewGroup, cropPumpkinStemGeo, leafDarkMat, 0.42, 0, 0, 0, 1, 1, 1, false);
+        break;
+      case 'golden_berry':
+        addGridInst(entry.cropPreviewGroup, cropBushGeo, leafDarkMat, 0.32, 0, 0, 0, 1.05, 1.1, 1.05, true);
+        addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.42, 0, 0.11, 0.09, 1.1, 1.1, 1.1, false);
+        break;
+    }
   };
 
-  const setPlotStage = (plotId: string, stage: PlotCropStage, cropId: CropId | null = null) => {
+  const setPlotStage = (
+    plotId: string,
+    stage: PlotCropStage,
+    cropId: CropId | null = null,
+    progress = 0,
+  ) => {
     const entry = starterPlots.get(plotId);
     if (!entry) return;
+    const nextBucket = stage === 'planted_wet' && progress >= 0.5 ? 1 : 0;
+    const changed =
+      entry.stage !== stage || entry.cropId !== cropId || entry.progressBucket !== nextBucket;
     entry.stage = stage;
     entry.cropId = cropId;
+    entry.progressBucket = nextBucket;
+
     const watered = stage === 'planted_wet' || stage === 'mature';
     entry.soilMat.map = watered ? tex.soilWet : tex.soil;
     entry.soilMat.needsUpdate = true;
     entry.dryClodMat.color.setHex(watered ? 0x5c3116 : 0x995c30);
     entry.darkClodMat.color.setHex(watered ? 0x331909 : 0x613315);
     entry.dropsInst.visible = watered;
-    rebuildPlotCropPreview(entry);
+    if (changed || entry.cropPreviewGroup.children.length === 0) {
+      rebuildPlotCropPreview(entry);
+    }
   };
 
   const createDirtPlotEntry = (p: PlacementRecord, idx: number) => {
@@ -912,6 +977,7 @@ export function buildValleyWorld(
       cropPreviewGroup,
       stage: 'empty',
       cropId: null,
+      progressBucket: 0,
     };
     starterPlots.set(p.id, entry);
 
@@ -2187,6 +2253,14 @@ export function buildValleyWorld(
     // GPU vertex shader evaluates wheat sway from uWindTime without CPU matrix rebuilds
     wheatWindUniform.value = t;
 
+    let plotIdx = 0;
+    for (const entry of starterPlots.values()) {
+      if (entry.stage === 'mature') {
+        entry.cropPreviewGroup.rotation.z = Math.sin(t * 2.1 + plotIdx * 0.9) * 0.032;
+      }
+      plotIdx += 1;
+    }
+
     for (const sm of smokePuffs) {
       sm.life += dt * 0.26;
       if (sm.life >= 1.0) sm.life = 0;
@@ -2571,17 +2645,27 @@ export function buildValleyWorld(
       divotGeo,
       clodGeo,
       dewGeo,
+      cropSeedGeo,
       cropSproutGeo,
-      cropStemGeo,
+      cropMidStemGeo,
+      cropMidLeafGeo,
       cropWitheredGeo,
-      cropStdGeo,
-      cropCornGeo,
+      cropWheatStalkGeo,
+      cropWheatHeadGeo,
+      cropBushGeo,
+      cropFruitGeo,
+      cropCarrotRootGeo,
+      cropCarrotTopGeo,
+      cropCornStalkGeo,
+      cropCornCobGeo,
       cropPumpkinGeo,
+      cropPumpkinStemGeo,
     ]);
     const disposedMats = new Set<THREE.Material>([
       leafDarkMat,
       leafBrightMat,
       witheredMat,
+      seedMoundMat,
       modDewMat,
       ...Object.values(matureCropMats),
     ]);

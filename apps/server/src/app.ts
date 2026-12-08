@@ -113,7 +113,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const result = repo.harvestPlot(id, plotId);
     return {
       profile: result.snapshot,
-      harvested: { cropId: result.cropId, quantity: result.quantity, xpGained: result.xpGained },
+      harvested: {
+        cropId: result.cropId,
+        quantity: result.quantity,
+        xpGained: result.xpGained,
+        goldenHarvest: result.goldenHarvest,
+        bonusBucks: result.bonusBucks,
+      },
     };
   });
 

@@ -185,7 +185,7 @@ export function App() {
     mgr.syncPlacements(snap.placements, snap.unlockedZones);
     mgr.setSprinklersState(snap.sprinklers);
     for (const pl of snap.plots) {
-      mgr.setPlotStage(pl.plotId, pl.stage, pl.cropId);
+      mgr.setPlotStage(pl.plotId, pl.stage, pl.cropId, pl.progress);
     }
     for (const tree of snap.forestTrees) {
       mgr.setForestTreeStanding(tree.treeId, tree.isStanding);
@@ -1313,7 +1313,17 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.harvestPlot(profile.id, plotId);
                   applySnapshot(res.profile);
-                  audioRef.current?.playHarvest();
+                  if (res.harvested.goldenHarvest) {
+                    audioRef.current?.playGoldenHarvest();
+                    pushFloatingReward(
+                      `✨ GOLDEN HARVEST! +${res.harvested.bonusBucks} B`,
+                      'golden',
+                      50,
+                      36,
+                    );
+                  } else {
+                    audioRef.current?.playHarvest();
+                  }
                   pushFloatingReward(
                     `+${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}`,
                     'crop',
@@ -1323,7 +1333,9 @@ export function App() {
                   pushFloatingReward(`+${res.harvested.xpGained} XP`, 'xp', 54, 42);
                   managerRef.current?.performFarmerAction(plotId, 'harvest', true);
                   showToast(
-                    `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
+                    res.harvested.goldenHarvest
+                      ? `✨ Golden Harvest! ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name} (+${res.harvested.bonusBucks} B, +${res.harvested.xpGained} XP)`
+                      : `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
                   );
                 });
               }}

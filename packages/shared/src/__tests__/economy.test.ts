@@ -9,6 +9,7 @@ import {
   WOODPILE_CAPACITY,
   buildSeedStacks,
   calculateCropToSeedConversion,
+  calculateGoldenHarvestBonus,
   calculateShedCapacity,
   calculateShedUsed,
   evaluatePlotState,
@@ -142,5 +143,13 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
     expect(getDirtPlotCostBucks(3)).toBe(50);
     expect(getDirtPlotCostBucks(4)).toBe(100);
     expect(getDirtPlotCostBucks(5)).toBe(150);
+  });
+
+  it('computes Golden Harvest bonus Bucks and XP across all crops without minting HG', () => {
+    for (const crop of Object.values(CROP_CONFIGS)) {
+      const bonus = calculateGoldenHarvestBonus(crop.id);
+      expect(bonus.bonusBucks).toBeGreaterThanOrEqual(4);
+      expect(bonus.bonusXp).toBeGreaterThanOrEqual(5);
+    }
   });
 });

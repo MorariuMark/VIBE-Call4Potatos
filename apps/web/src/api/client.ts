@@ -4,6 +4,7 @@ import type {
   CropId,
   DeliverTruckOrderResult,
   DevPatchProfileRequest,
+  HarvestPlotResult,
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
   ProfileSnapshot,
@@ -69,10 +70,7 @@ export const apiClient = {
       method: 'POST',
     }),
   harvestPlot: (id: string, plotId: string) =>
-    request<{
-      profile: ProfileSnapshot;
-      harvested: { cropId: CropId; quantity: number; xpGained: number };
-    }>(`/api/profiles/${id}/plots/${plotId}/harvest`, { method: 'POST' }),
+    request<HarvestPlotResult>(`/api/profiles/${id}/plots/${plotId}/harvest`, { method: 'POST' }),
   compostPlot: (id: string, plotId: string) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/plots/${plotId}/compost`, {
       method: 'POST',

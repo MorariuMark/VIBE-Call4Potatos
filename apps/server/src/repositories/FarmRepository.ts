@@ -8,6 +8,7 @@ import {
   CROP_CONFIGS,
   FARM_ZONES,
   FOREST_WOOD_CONFIG,
+  GOLDEN_HARVEST_CHANCE_PCT,
   MINIGAME_DAILY_CAP,
   MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
@@ -20,6 +21,7 @@ import {
   WOODPILE_CAPACITY,
   calculateBoatContractRewards,
   calculateCropToSeedConversion,
+  calculateGoldenHarvestBonus,
   calculateOrderRewards,
   calculateShedCapacity,
   calculateShedUsed,
@@ -438,10 +440,19 @@ export class FarmRepository {
     profileId: string,
     plotId: string,
     nowMs = this.runtime.now(),
-  ): { snapshot: ProfileSnapshot; cropId: CropId; quantity: number; xpGained: number } {
+  ): {
+    snapshot: ProfileSnapshot;
+    cropId: CropId;
+    quantity: number;
+    xpGained: number;
+    goldenHarvest: boolean;
+    bonusBucks: number;
+  } {
     let harvestedCrop: CropId = 'wheat';
     let yieldQty = 0;
     let xpGained = 0;
+    let goldenHarvest = false;
+    let bonusBucks = 0;
 
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
@@ -476,7 +487,10 @@ export class FarmRepository {
       }
 
       harvestedCrop = cropId;
-      xpGained = crop.xpPerHarvest;
+      goldenHarvest = this.runtime.randomInt(0, 100) < GOLDEN_HARVEST_CHANCE_PCT;
+      const bonus = goldenHarvest ? calculateGoldenHarvestBonus(cropId) : { bonusBucks: 0, bonusXp: 0 };
+      bonusBucks = bonus.bonusBucks;
+      xpGained = crop.xpPerHarvest + bonus.bonusXp;
       const nextXp = Number(p.xp) + xpGained;
       const nextLevel = levelForXp(nextXp);
 
@@ -489,16 +503,18 @@ export class FarmRepository {
         )
         .run(profileId, plotId);
       this.db
-        .prepare('UPDATE profiles SET xp = ?, level = ?, updated_at_ms = ? WHERE id = ?')
-        .run(nextXp, nextLevel, nowMs, profileId);
+        .prepare(
+          'UPDATE profiles SET farm_bucks = farm_bucks + ?, xp = ?, level = ?, updated_at_ms = ? WHERE id = ?',
+        )
+        .run(bonusBucks, nextXp, nextLevel, nowMs, profileId);
       this.insertLedger(
         profileId,
         'harvest_crop',
         0,
+        bonusBucks,
         0,
         0,
-        0,
-        { plotId, cropId, quantity: yieldQty, xpGained },
+        { plotId, cropId, quantity: yieldQty, xpGained, goldenHarvest, bonusBucks },
         nowMs,
       );
     });
@@ -508,6 +524,8 @@ export class FarmRepository {
       cropId: harvestedCrop,
       quantity: yieldQty,
       xpGained,
+      goldenHarvest,
+      bonusBucks,
     };
   }
 

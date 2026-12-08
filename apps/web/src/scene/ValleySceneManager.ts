@@ -721,8 +721,13 @@ export class ValleySceneManager {
     }
   }
 
-  setPlotStage(plotId: string, stage: PlotCropStage, cropId?: CropId | null): void {
-    this.world.setPlotStage(plotId, stage, cropId);
+  setPlotStage(
+    plotId: string,
+    stage: PlotCropStage,
+    cropId?: CropId | null,
+    progress?: number,
+  ): void {
+    this.world.setPlotStage(plotId, stage, cropId, progress);
   }
 
   setForestTreeStanding(treeId: string, standing: boolean): void {

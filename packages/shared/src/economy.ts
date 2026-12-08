@@ -156,6 +156,22 @@ export const COMPOST_SALVAGE_CONFIG = {
   returnSeedQty: 1,
 } as const;
 
+export const GOLDEN_HARVEST_CHANCE_PCT = 6;
+
+/**
+ * Computes Golden Harvest bonus Farm Bucks & XP (strictly 0 Harvest Gold to preserve 2.18 HG/W solvency).
+ */
+export function calculateGoldenHarvestBonus(cropId: CropId): {
+  bonusBucks: number;
+  bonusXp: number;
+} {
+  const crop = CROP_CONFIGS[cropId];
+  return {
+    bonusBucks: Math.max(4, Math.round(crop.sellBucksPerUnit * 1.5)),
+    bonusXp: Math.max(5, Math.round(crop.xpPerHarvest * 0.5)),
+  };
+}
+
 export function getDirtPlotCostBucks(currentPlotCount: number): number {
   return 50 + Math.max(0, currentPlotCount - 3) * 50;
 }
