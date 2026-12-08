@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S1.2
+## Next Task: S1.3
 
 ## Current Status
 - **Active Phase:** Sprint 1 — First-5-Minutes Hook & Game Feel
@@ -35,7 +35,7 @@
 
 ### Sprint 1 — First-5-Minutes Hook & Game Feel
 - [x] S1.1 Starter pacing & friction fixes (3 starter plots, 60s wheat, 3s woodchop, clear TopBar Market/Build/Farm)
-- [ ] S1.2 Procedural WebAudio SFX, cozy ambient/music & volume controls (`apps/web/src/audio/`)
+- [x] S1.2 Procedural WebAudio SFX, cozy ambient/music & volume controls (`apps/web/src/audio/`)
 - [ ] S1.3 Floating rewards & animated HUD counter feedback
 - [ ] S1.4 Stylized 4-stage low-poly crop meshes & server 6% Golden Harvest procs
 - [ ] S1.5 World status bubbles, countdown tooltips & `"X Ready"` HUD chip

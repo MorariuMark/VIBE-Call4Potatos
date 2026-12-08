@@ -4,6 +4,7 @@ import type {
   VisualFilterSettings,
 } from '@valleyyield/shared';
 import { useState } from 'react';
+import type { AudioSettings } from '../audio/audioSettings.js';
 
 interface GraphicsDrawerProps {
   filters: VisualFilterSettings;
@@ -11,11 +12,13 @@ interface GraphicsDrawerProps {
   rainstorm: boolean;
   isPlaying: boolean;
   activePreset: CameraPresetId;
+  audioSettings: AudioSettings;
   onToggleFilter: (key: keyof VisualFilterSettings) => void;
   onChangeTimeOfDay: (mode: TimeOfDay) => void;
   onToggleRainstorm: () => void;
   onTogglePlay: () => void;
   onSelectPreset: (preset: CameraPresetId) => void;
+  onChangeAudioSettings: (next: AudioSettings) => void;
 }
 
 const MOBILE_CAMERA_CHIPS: { id: CameraPresetId; label: string }[] = [
@@ -33,11 +36,13 @@ export function GraphicsDrawer({
   rainstorm,
   isPlaying,
   activePreset,
+  audioSettings,
   onToggleFilter,
   onChangeTimeOfDay,
   onToggleRainstorm,
   onTogglePlay,
   onSelectPreset,
+  onChangeAudioSettings,
 }: GraphicsDrawerProps) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -154,6 +159,73 @@ export function GraphicsDrawer({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="border-t border-[#4a3120] pt-1.5 flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <span className="pixel-font text-[8.5px] text-[#cfa97c]">AUDIO &amp; MUSIC</span>
+              <button
+                type="button"
+                data-testid="audio-mute-toggle"
+                onClick={() =>
+                  onChangeAudioSettings({ ...audioSettings, muted: !audioSettings.muted })
+                }
+                className={`ctrl-btn pixel-font px-2 ${audioSettings.muted ? '' : 'active'}`}
+              >
+                {audioSettings.muted ? '🔇 Muted' : '🔊 Sound ON'}
+              </button>
+            </div>
+            <label className="flex items-center justify-between gap-2 text-[9px] text-[#e7cfac]">
+              <span>Master</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioSettings.masterVolume}
+                onChange={(e) =>
+                  onChangeAudioSettings({
+                    ...audioSettings,
+                    masterVolume: Number(e.target.value),
+                  })
+                }
+                className="w-28 accent-[#e0a24a]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 text-[9px] text-[#e7cfac]">
+              <span>SFX</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioSettings.sfxVolume}
+                onChange={(e) =>
+                  onChangeAudioSettings({
+                    ...audioSettings,
+                    sfxVolume: Number(e.target.value),
+                  })
+                }
+                className="w-28 accent-[#e0a24a]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 text-[9px] text-[#e7cfac]">
+              <span>Music</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioSettings.musicVolume}
+                onChange={(e) =>
+                  onChangeAudioSettings({
+                    ...audioSettings,
+                    musicVolume: Number(e.target.value),
+                  })
+                }
+                className="w-28 accent-[#e0a24a]"
+              />
+            </label>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-[#4a3120] pt-1.5">

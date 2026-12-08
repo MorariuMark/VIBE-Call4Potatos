@@ -21,6 +21,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiClient } from './api/client.js';
 import {
+  loadAudioSettings,
+  saveAudioSettings,
+  type AudioSettings,
+} from './audio/audioSettings.js';
+import { FarmAudioEngine } from './audio/FarmAudioEngine.js';
+import {
   DesktopSidebarAdSlot,
   DesktopTopAdSlot,
   MobileBottomAdSlot,
@@ -101,12 +107,43 @@ export function App() {
   const [filters, setFilters] = useState<VisualFilterSettings>(() =>
     getInitialVisualSettings(typeof window !== 'undefined' ? window.innerWidth : 1280),
   );
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
+  const audioRef = useRef<FarmAudioEngine | null>(null);
 
   const profileRef = useRef<ProfileSnapshot | null>(null);
   profileRef.current = profile;
   const draftPlacementsRef = useRef<PlacementRecord[]>([]);
   draftPlacementsRef.current = draftPlacements;
   const serverClockOffsetRef = useRef<number>(0);
+
+  useEffect(() => {
+    const engine = new FarmAudioEngine(audioSettings);
+    audioRef.current = engine;
+    const onFirstGesture = () => {
+      engine.unlock();
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+      engine.dispose();
+      audioRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    audioRef.current?.setSettings(audioSettings);
+  }, [audioSettings]);
+
+  useEffect(() => {
+    audioRef.current?.setTimeOfDay(timeOfDay);
+  }, [timeOfDay]);
+
+  useEffect(() => {
+    audioRef.current?.setPaused(wellModalOpen || !isPlaying);
+  }, [wellModalOpen, isPlaying]);
 
   useEffect(() => {
     autoFarmShedBlockedRef.current = false;
@@ -153,6 +190,10 @@ export function App() {
 
   const applySnapshot = useCallback(
     (snap: ProfileSnapshot) => {
+      const prev = profileRef.current;
+      if (prev && prev.id === snap.id && snap.level > prev.level) {
+        audioRef.current?.playLevelUp();
+      }
       serverClockOffsetRef.current = snap.serverTimeMs - Date.now();
       setProfile(snap);
       localStorage.setItem(PROFILE_STORAGE_KEY, snap.id);
@@ -179,6 +220,7 @@ export function App() {
       try {
         await fn();
       } catch (err) {
+        audioRef.current?.playError();
         if (err instanceof ApiError) {
           showToast(err.message);
         } else {
@@ -449,6 +491,7 @@ export function App() {
         void runAction(async () => {
           const res = await apiClient.chopTree(snap.id, task.treeId);
           applySnapshot(res.profile);
+          audioRef.current?.playChop();
           managerRef.current?.releaseFarmerAction(task.treeId);
           showToast(`Chopped +${res.woodGained} Wood! (+8 XP, respawns in 15m)`);
         });
@@ -1207,11 +1250,16 @@ export function App() {
             rainstorm={rainstorm}
             isPlaying={isPlaying}
             activePreset={activePreset}
+            audioSettings={audioSettings}
             onToggleFilter={handleToggleFilter}
             onChangeTimeOfDay={handleChangeTimeOfDay}
             onToggleRainstorm={handleToggleRainstorm}
             onTogglePlay={handleTogglePlay}
             onSelectPreset={handleSelectPreset}
+            onChangeAudioSettings={(next) => {
+              const clean = saveAudioSettings(next);
+              setAudioSettings(clean);
+            }}
           />
 
           {profile && selectedPlot && (
@@ -1224,6 +1272,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.plantCrop(profile.id, plotId, cropId);
                   applySnapshot(res.profile);
+                  audioRef.current?.playPlant();
                   managerRef.current?.performFarmerAction(plotId, 'plant', true);
                   showToast(`Planted ${CROP_CONFIGS[cropId].name}! Water within 2h.`);
                 });
@@ -1232,6 +1281,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.waterPlot(profile.id, plotId);
                   applySnapshot(res.profile);
+                  audioRef.current?.playWater();
                   managerRef.current?.performFarmerAction(plotId, 'water', true);
                   showToast('Plot watered! Crop is growing.');
                 });
@@ -1240,6 +1290,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.harvestPlot(profile.id, plotId);
                   applySnapshot(res.profile);
+                  audioRef.current?.playHarvest();
                   managerRef.current?.performFarmerAction(plotId, 'harvest', true);
                   showToast(
                     `Harvested ${res.harvested.quantity} ${CROP_CONFIGS[res.harvested.cropId].name}! (+${res.harvested.xpGained} XP)`,
@@ -1250,6 +1301,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.compostPlot(profile.id, plotId);
                   applySnapshot(res.profile);
+                  audioRef.current?.playPlant();
                   managerRef.current?.performFarmerAction(plotId, 'compost', true);
                   showToast('Composted withered crop (+2 B, +1 Wheat Seed, 0 HG)');
                 });
@@ -1318,6 +1370,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.buySeeds(profile.id, cropId, qty);
                   applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
                   managerRef.current?.performFarmerAction('market', 'market', true);
                   showToast(`Bought ${qty} ${CROP_CONFIGS[cropId].name} seed(s)`);
                 });
@@ -1326,6 +1379,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.sellCrop(profile.id, cropId, qty, currency);
                   applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
                   managerRef.current?.performFarmerAction('market', 'market', true);
                   showToast(
                     `Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`,
@@ -1346,6 +1400,7 @@ export function App() {
                   const res = await apiClient.deliverTruckOrder(profile.id, orderId, itemKey);
                   applySnapshot(res.profile);
                   if (res.truckDeparted) {
+                    audioRef.current?.playOrderComplete();
                     managerRef.current?.triggerTruckDeparture();
                     const goldMsg =
                       res.rewardGold > 0 ? ` +${res.rewardGold.toFixed(2)} HG` : '';
@@ -1353,6 +1408,7 @@ export function App() {
                       `Truck departed! +${res.rewardBucks} B${goldMsg} +${res.rewardXp} XP`,
                     );
                   } else {
+                    audioRef.current?.playUiClick();
                     showToast(
                       `Loaded ${res.deliveredUnits} item(s) onto truck! Finish order to dispatch.`,
                     );
@@ -1379,6 +1435,7 @@ export function App() {
                   const res = await apiClient.loadBoatCrate(profile.id, crateIndex);
                   applySnapshot(res.profile);
                   if (res.boatDeparted) {
+                    audioRef.current?.playOrderComplete();
                     managerRef.current?.triggerBoatDeparture();
                     const goldMsg =
                       res.goldGained > 0 ? ` +${res.goldGained.toFixed(2)} HG` : '';
@@ -1442,6 +1499,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.sellCrop(profile.id, cropId, qty, currency);
                   applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
                   showToast(`Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`);
                 });
               }}
@@ -1450,6 +1508,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.upgradeShed(profile.id);
                   applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
                   managerRef.current?.performFarmerAction('shed', 'repair', true);
                   showToast(`Shed upgraded to ${res.profile.shedCapacity} capacity!`);
                 });
@@ -1458,6 +1517,7 @@ export function App() {
                 void runAction(async () => {
                   const res = await apiClient.repairBarn(profile.id);
                   applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
                   managerRef.current?.performFarmerAction('brokenBarn', 'repair', true);
                   showToast('Red Barn Repaired! (+15 Shed capacity unlocked)');
                 });
