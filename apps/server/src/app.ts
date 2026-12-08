@@ -1,16 +1,23 @@
 import cors from '@fastify/cors';
 import {
   TILE_SIZE,
-  type CropId,
   type DevPatchProfileRequest,
-  type SaveLayoutRequest,
   type UpdateAutoFarmRequest,
-  type ZoneId,
 } from '@valleyyield/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
+import {
+  assertCropId,
+  assertGridCoord,
+  assertGridRotation,
+  assertNonEmptyString,
+  assertNonNegativeFinite,
+  assertPositiveFinite,
+  assertPositiveInt,
+  assertZoneId,
+} from './validation.js';
 
 export interface ServerOptions {
   dbPath: string;
@@ -57,8 +64,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }));
 
   app.post('/api/profiles', async (req) => {
-    const body = (req.body ?? {}) as { name?: string };
-    return { profile: repo.createProfile(body.name ?? 'New Farm') };
+    const body = (req.body ?? {}) as { name?: unknown };
+    const name = body.name === undefined ? 'New Farm' : assertNonEmptyString(body.name, 'name', 32);
+    return { profile: repo.createProfile(name) };
   });
 
   app.get('/api/profiles/:id', async (req) => {
@@ -79,14 +87,17 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.post('/api/profiles/:id/seeds/buy', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as { cropId: CropId; quantity: number };
-    return { profile: repo.buySeeds(id, body.cropId, Number(body.quantity ?? 1)) };
+    const body = (req.body ?? {}) as { cropId?: unknown; quantity?: unknown };
+    const cropId = assertCropId(body.cropId);
+    const quantity = assertPositiveInt(body.quantity, 'quantity', 1000);
+    return { profile: repo.buySeeds(id, cropId, quantity) };
   });
 
   app.post('/api/profiles/:id/plots/:plotId/plant', async (req) => {
     const { id, plotId } = req.params as { id: string; plotId: string };
-    const body = (req.body ?? {}) as { cropId: CropId };
-    return { profile: repo.plantCrop(id, plotId, body.cropId) };
+    const body = (req.body ?? {}) as { cropId?: unknown };
+    const cropId = assertCropId(body.cropId);
+    return { profile: repo.plantCrop(id, plotId, cropId) };
   });
 
   app.post('/api/profiles/:id/plots/:plotId/water', async (req) => {
@@ -110,8 +121,24 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.patch('/api/profiles/:id/auto-farm', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as UpdateAutoFarmRequest;
-    return { profile: repo.updateAutoFarmSettings(id, body) };
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const settings: UpdateAutoFarmRequest = {};
+    if (raw.autoHarvest !== undefined) {
+      if (typeof raw.autoHarvest !== 'boolean') {
+        throw new DomainError(400, 'INVALID_INPUT', 'autoHarvest must be a boolean');
+      }
+      settings.autoHarvest = raw.autoHarvest;
+    }
+    if (raw.autoPlantMode !== undefined) {
+      if (raw.autoPlantMode !== 'none' && raw.autoPlantMode !== 'same' && raw.autoPlantMode !== 'selected') {
+        throw new DomainError(400, 'INVALID_AUTO_PLANT_MODE', 'Invalid autoPlantMode');
+      }
+      settings.autoPlantMode = raw.autoPlantMode;
+    }
+    if (raw.autoPlantCropId !== undefined) {
+      settings.autoPlantCropId = raw.autoPlantCropId === null ? null : assertCropId(raw.autoPlantCropId, 'autoPlantCropId');
+    }
+    return { profile: repo.updateAutoFarmSettings(id, settings) };
   });
 
   app.post('/api/profiles/:id/auto-farm/run', async (req) => {
@@ -122,19 +149,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/inventory/sell', async (req) => {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as {
-      cropId: CropId;
-      quantity: number;
-      currency: 'bucks' | 'gold';
+      cropId?: unknown;
+      quantity?: unknown;
+      currency?: unknown;
     };
+    const cropId = assertCropId(body.cropId);
+    const quantity = assertPositiveInt(body.quantity, 'quantity', 100_000);
+    if (body.currency !== 'bucks' && body.currency !== 'gold') {
+      throw new DomainError(400, 'INVALID_CURRENCY', 'currency must be bucks or gold');
+    }
     return {
-      profile: repo.sellCrop(id, body.cropId, Number(body.quantity ?? 1), body.currency),
+      profile: repo.sellCrop(id, cropId, quantity, body.currency),
     };
   });
 
   app.post('/api/profiles/:id/inventory/convert-seeds', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as { cropId: CropId; batches?: number };
-    const result = repo.convertCropToSeeds(id, body.cropId, Number(body.batches ?? 1));
+    const body = (req.body ?? {}) as { cropId?: unknown; batches?: unknown };
+    const cropId = assertCropId(body.cropId);
+    const batches = body.batches === undefined ? 1 : assertPositiveInt(body.batches, 'batches', 10_000);
+    const result = repo.convertCropToSeeds(id, cropId, batches);
     return {
       profile: result.snapshot,
       cropsConsumed: result.cropsConsumed,
@@ -160,17 +194,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.post('/api/profiles/:id/zones/unlock', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as { zoneId?: ZoneId };
-    if (!body.zoneId) {
-      return { error: { code: 'INVALID_BODY', message: 'zoneId is required' } };
-    }
-    return { profile: repo.unlockZone(id, body.zoneId) };
+    const body = (req.body ?? {}) as { zoneId?: unknown };
+    const zoneId = assertZoneId(body.zoneId);
+    return { profile: repo.unlockZone(id, zoneId) };
   });
 
   app.post('/api/profiles/:id/plots/buy', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as { gridX?: number; gridZ?: number };
-    const result = repo.buyPlot(id, body.gridX, body.gridZ);
+    const body = (req.body ?? {}) as { gridX?: unknown; gridZ?: unknown };
+    let gridX: number | undefined;
+    let gridZ: number | undefined;
+    if (body.gridX !== undefined || body.gridZ !== undefined) {
+      gridX = assertGridCoord(body.gridX, 'gridX');
+      gridZ = assertGridCoord(body.gridZ, 'gridZ');
+    }
+    const result = repo.buyPlot(id, gridX, gridZ);
     return {
       profile: result.snapshot,
       newPlotId: result.newPlotId,
@@ -181,16 +219,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/sprinklers/buy', async (req) => {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as {
-      gridX?: number;
-      gridZ?: number;
-      initialWater?: number;
+      gridX?: unknown;
+      gridZ?: unknown;
+      initialWater?: unknown;
     };
-    const result = repo.buySprinkler(
-      id,
-      body.gridX,
-      body.gridZ,
-      Number(body.initialWater ?? 0),
-    );
+    let gridX: number | undefined;
+    let gridZ: number | undefined;
+    if (body.gridX !== undefined || body.gridZ !== undefined) {
+      gridX = assertGridCoord(body.gridX, 'gridX');
+      gridZ = assertGridCoord(body.gridZ, 'gridZ');
+    }
+    const initialWater =
+      body.initialWater === undefined
+        ? 0
+        : assertNonNegativeFinite(body.initialWater, 'initialWater', 10_000);
+    const result = repo.buySprinkler(id, gridX, gridZ, initialWater);
     return {
       profile: result.snapshot,
       newSprinklerId: result.newSprinklerId,
@@ -200,14 +243,30 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.post('/api/profiles/:id/sprinklers/:sprinklerId/fill', async (req) => {
     const { id, sprinklerId } = req.params as { id: string; sprinklerId: string };
-    const body = (req.body ?? {}) as { amount: number };
-    return { profile: repo.fillSprinkler(id, sprinklerId, Number(body.amount ?? 0)) };
+    const body = (req.body ?? {}) as { amount?: unknown };
+    const amount = assertPositiveFinite(body.amount, 'amount', 10_000);
+    return { profile: repo.fillSprinkler(id, sprinklerId, amount) };
   });
 
   app.post('/api/profiles/:id/layout', async (req) => {
     const { id } = req.params as { id: string };
-    const body = (req.body ?? {}) as SaveLayoutRequest;
-    return { profile: repo.saveLayout(id, body.placements) };
+    const body = (req.body ?? {}) as { placements?: unknown };
+    if (!Array.isArray(body.placements) || body.placements.length === 0 || body.placements.length > 500) {
+      throw new DomainError(400, 'INVALID_LAYOUT', 'placements must be a non-empty array');
+    }
+    const placements = body.placements.map((item) => {
+      if (!item || typeof item !== 'object') {
+        throw new DomainError(400, 'INVALID_LAYOUT', 'Invalid placement entry');
+      }
+      const p = item as Record<string, unknown>;
+      return {
+        id: assertNonEmptyString(p.id, 'placement.id', 64),
+        gridX: assertGridCoord(p.gridX, 'placement.gridX'),
+        gridZ: assertGridCoord(p.gridZ, 'placement.gridZ'),
+        rotation: assertGridRotation(p.rotation),
+      };
+    });
+    return { profile: repo.saveLayout(id, placements) };
   });
 
   app.post('/api/profiles/:id/minigames/start', async (req) => {
@@ -222,17 +281,20 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/minigames/well/complete', async (req) => {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as { roundId?: unknown; score?: unknown };
-    if (typeof body.roundId !== 'string' || body.roundId.trim().length === 0) {
-      throw new DomainError(400, 'INVALID_ROUND_ID', 'roundId is required');
+    const roundId = assertNonEmptyString(body.roundId, 'roundId', 128);
+    let score: number | undefined;
+    if (body.score !== undefined) {
+      score = assertNonNegativeFinite(body.score, 'score', 100_000);
     }
-    const score = body.score === undefined ? undefined : Number(body.score);
-    return minigameRepo.completeRound(id, body.roundId, score);
+    return minigameRepo.completeRound(id, roundId, score);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {
     const { id, orderId } = req.params as { id: string; orderId: string };
-    const body = (req.body ?? {}) as { itemKey?: string };
-    return repo.deliverTruckOrder(id, orderId, body.itemKey);
+    const body = (req.body ?? {}) as { itemKey?: unknown };
+    const itemKey =
+      body.itemKey === undefined ? undefined : assertNonEmptyString(body.itemKey, 'itemKey', 64);
+    return repo.deliverTruckOrder(id, orderId, itemKey);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/reroll', async (req) => {
@@ -242,9 +304,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.post('/api/profiles/:id/boat/crates/:crateIndex/load', async (req) => {
     const { id, crateIndex } = req.params as { id: string; crateIndex: string };
+    if (!/^\d+$/.test(crateIndex)) {
+      throw new DomainError(400, 'INVALID_CRATE_INDEX', 'Crate index must be a non-negative integer');
+    }
     const idx = Number(crateIndex);
-    if (!Number.isInteger(idx) || idx < 0) {
-      return { error: 'INVALID_CRATE_INDEX', message: 'Crate index must be a non-negative integer' };
+    if (!Number.isInteger(idx) || idx < 0 || idx > 20) {
+      throw new DomainError(400, 'INVALID_CRATE_INDEX', 'Crate index out of range');
     }
     return repo.loadBoatCrate(id, idx);
   });
