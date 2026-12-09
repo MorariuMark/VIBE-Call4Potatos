@@ -9,6 +9,7 @@ import {
   FARM_ZONES,
   FOREST_WOOD_CONFIG,
   GOLDEN_HARVEST_CHANCE_PCT,
+  ITEM_DEFS,
   MINIGAME_DAILY_CAP,
   MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
@@ -817,21 +818,42 @@ export class FarmRepository {
   ): ProfileSnapshot {
     const crop = CROP_CONFIGS[cropId];
     if (!crop) throw new DomainError(400, 'INVALID_CROP', 'Unknown crop');
+    return this.sellItem(profileId, `crop:${cropId}`, quantity, currency, nowMs);
+  }
+
+  sellItem(
+    profileId: string,
+    itemKey: string,
+    quantity: number,
+    currency: 'bucks' | 'gold',
+    nowMs = this.runtime.now(),
+  ): ProfileSnapshot {
+    const def = ITEM_DEFS[itemKey];
+    if (!def || !def.sellable) {
+      throw new DomainError(400, 'INVALID_ITEM', `Item cannot be sold: ${itemKey}`);
+    }
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new DomainError(400, 'INVALID_QUANTITY', 'Quantity must be >= 1');
     }
+    if (currency === 'gold' && def.sellGoldPerUnit <= 0) {
+      throw new DomainError(
+        400,
+        'GOLD_NOT_SUPPORTED',
+        `${def.name} has no embedded water and can only be sold for Farm Bucks`,
+      );
+    }
 
     runImmediateTransaction(this.db, () => {
-      const p = this.requireProfileRow(profileId);
-      const owned = this.getInventoryQty(profileId, `crop:${cropId}`);
+      this.requireProfileRow(profileId);
+      const owned = this.getInventoryQty(profileId, itemKey);
       if (owned < quantity) {
-        throw new DomainError(400, 'INSUFFICIENT_CROPS', `Only have ${owned} ${crop.name}`);
+        throw new DomainError(400, 'INSUFFICIENT_CROPS', `Only have ${owned} ${def.name}`);
       }
 
-      this.adjustInventory(profileId, `crop:${cropId}`, -quantity);
+      this.adjustInventory(profileId, itemKey, -quantity);
 
       if (currency === 'bucks') {
-        const gainedBucks = quantity * crop.sellBucksPerUnit;
+        const gainedBucks = quantity * def.sellBucksPerUnit;
         this.db
           .prepare('UPDATE profiles SET farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?')
           .run(gainedBucks, nowMs, profileId);
@@ -842,11 +864,11 @@ export class FarmRepository {
           gainedBucks,
           0,
           0,
-          { cropId, quantity },
+          { itemKey, quantity },
           nowMs,
         );
       } else {
-        const requestedGold = round4(quantity * crop.sellGoldPerUnit);
+        const requestedGold = round4(quantity * def.sellGoldPerUnit);
         const minted = mintGoldWithCapInTx(this.db, profileId, requestedGold, nowMs);
         this.insertLedger(
           profileId,
@@ -855,7 +877,7 @@ export class FarmRepository {
           minted.fallbackBucks,
           minted.mintedGold,
           0,
-          { cropId, quantity, requestedGold, cappedGold: minted.cappedGold },
+          { itemKey, quantity, requestedGold, cappedGold: minted.cappedGold },
           nowMs,
         );
       }

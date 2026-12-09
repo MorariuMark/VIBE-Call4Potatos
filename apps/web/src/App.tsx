@@ -1,6 +1,7 @@
 import {
   CROP_CONFIGS,
   FARM_ZONES,
+  ITEM_DEFS,
   SPRINKLER_CONFIG,
   evaluatePlotState,
   footprintsOverlap,
@@ -1921,6 +1922,24 @@ export function App() {
                   managerRef.current?.performFarmerAction('market', 'market', true);
                   showToast(
                     `Sold ${qty} ${CROP_CONFIGS[cropId].name} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`,
+                  );
+                });
+              }}
+              onSellItem={(itemKey, qty, currency) => {
+                void runAction(async () => {
+                  const res = await apiClient.sellItem(profile.id, itemKey, qty, currency);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  const def = ITEM_DEFS[itemKey];
+                  const label = def?.name ?? itemKey;
+                  if (currency === 'gold' && def) {
+                    pushFloatingReward(`+${(qty * def.sellGoldPerUnit).toFixed(2)} HG`, 'gold', 52, 42);
+                  } else if (def) {
+                    pushFloatingReward(`+${qty * def.sellBucksPerUnit} B`, 'bucks', 52, 42);
+                  }
+                  managerRef.current?.performFarmerAction('market', 'market', true);
+                  showToast(
+                    `Sold ${qty} ${label} for ${currency === 'gold' ? 'Harvest Gold' : 'Farm Bucks'}!`,
                   );
                 });
               }}

@@ -1,12 +1,4 @@
-import type {
-  CropConfig,
-  CropId,
-  PlotCropStage,
-  RainBarrelSnapshot,
-  RainBarrelTierConfig,
-  SeedStack,
-  ShedUpgradeTier,
-} from './types.js';
+import type { CropConfig, CropId, PlotCropStage, RainBarrelSnapshot, RainBarrelTierConfig, SeedStack, ShedUpgradeTier } from './types.js';
 
 export const MAX_GOLD_PER_WATER = 2.18;
 
@@ -407,21 +399,6 @@ export function evaluatePlotState(
     progress: Math.min(1, elapsedMs / growthMs),
     remainingSeconds: Math.max(0, Math.ceil((matureAtMs - nowMs) / 1000)),
   };
-}
-
-/**
- * Calculates total Shed storage slots consumed by harvested crop inventory.
- * Wood is stored separately in the Woodpile; seeds do not consume Shed slots.
- */
-export function calculateShedUsed(_wood: number, inventory: Record<string, number>): number {
-  let used = 0;
-  for (const [key, qty] of Object.entries(inventory)) {
-    if (!key.startsWith('crop:') || qty <= 0) continue;
-    const cropId = key.slice(5) as CropId;
-    const cfg = CROP_CONFIGS[cropId];
-    used += qty * (cfg ? cfg.shedSlotsPerUnit : 1);
-  }
-  return used;
 }
 
 export function calculateShedCapacity(shedTier: number, barnRepaired: boolean): number {

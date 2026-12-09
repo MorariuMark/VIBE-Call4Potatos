@@ -88,6 +88,11 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ cropId, quantity, currency }),
     }),
+  sellItem: (id: string, itemKey: string, quantity: number, currency: 'bucks' | 'gold') =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/inventory/sell`, {
+      method: 'POST',
+      body: JSON.stringify({ itemKey, quantity, currency }),
+    }),
   convertCropToSeeds: (id: string, cropId: CropId, batches: number) =>
     request<{ profile: ProfileSnapshot; cropsConsumed: number; seedsProduced: number }>(
       `/api/profiles/${id}/inventory/convert-seeds`,

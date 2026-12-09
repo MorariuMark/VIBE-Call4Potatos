@@ -191,14 +191,19 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as {
       cropId?: unknown;
+      itemKey?: unknown;
       quantity?: unknown;
       currency?: unknown;
     };
-    const cropId = assertCropId(body.cropId);
     const quantity = assertPositiveInt(body.quantity, 'quantity', 100_000);
     if (body.currency !== 'bucks' && body.currency !== 'gold') {
       throw new DomainError(400, 'INVALID_CURRENCY', 'currency must be bucks or gold');
     }
+    if (body.itemKey !== undefined) {
+      const itemKey = assertNonEmptyString(body.itemKey, 'itemKey', 64);
+      return { profile: repo.sellItem(id, itemKey, quantity, body.currency) };
+    }
+    const cropId = assertCropId(body.cropId);
     return {
       profile: repo.sellCrop(id, cropId, quantity, body.currency),
     };

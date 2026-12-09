@@ -1,9 +1,11 @@
 import {
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
+  ITEM_DEFS,
   getCropAverageMetrics,
   getMaxSeedConversionBatches,
   type CropId,
+  type ItemDef,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
 import { useMemo, useState } from 'react';
@@ -14,6 +16,7 @@ interface MarketModalProps {
   onClose: () => void;
   onBuySeeds: (cropId: CropId, quantity: number) => void;
   onSellCrop: (cropId: CropId, quantity: number, currency: 'bucks' | 'gold') => void;
+  onSellItem?: (itemKey: string, quantity: number, currency: 'bucks' | 'gold') => void;
   onConvertCropToSeeds: (cropId: CropId, batches: number) => void;
 }
 
@@ -46,6 +49,7 @@ export function MarketModal({
   onClose,
   onBuySeeds,
   onSellCrop,
+  onSellItem,
   onConvertCropToSeeds,
 }: MarketModalProps) {
   const [tab, setTab] = useState<MarketTab>('buy');
@@ -63,19 +67,24 @@ export function MarketModal({
     [crops, profile.inventory],
   );
 
+  const otherSellableEntries = useMemo(() => {
+    const out: Array<{ item: ItemDef; qty: number }> = [];
+    for (const def of Object.values(ITEM_DEFS)) {
+      if (!def.sellable || def.category === 'crop') continue;
+      const qty = Math.max(0, Math.floor(profile.inventory[def.key] ?? 0));
+      if (qty > 0) out.push({ item: def, qty });
+    }
+    return out;
+  }, [profile.inventory]);
+
   const totalHarvestUnits = useMemo(
-    () => harvestedEntries.reduce((sum, entry) => sum + entry.qty, 0),
-    [harvestedEntries],
+    () =>
+      harvestedEntries.reduce((sum, entry) => sum + entry.qty, 0) +
+      otherSellableEntries.reduce((sum, entry) => sum + entry.qty, 0),
+    [harvestedEntries, otherSellableEntries],
   );
 
-  const usedShedFromCrops = useMemo(
-    () =>
-      harvestedEntries.reduce(
-        (sum, entry) => sum + entry.qty * entry.crop.shedSlotsPerUnit,
-        0,
-      ),
-    [harvestedEntries],
-  );
+  const usedShedFromCrops = profile.shedUsed;
 
   return (
     <div
@@ -222,7 +231,7 @@ export function MarketModal({
             })}
 
           {tab === 'sell' &&
-            (harvestedEntries.length === 0 ? (
+            (harvestedEntries.length === 0 && otherSellableEntries.length === 0 ? (
               <div
                 data-testid="market-sell-empty"
                 className="bg-[#faebd0] border border-[#b57a42] rounded p-5 flex flex-col items-center justify-center text-center gap-2.5 my-auto"
@@ -245,7 +254,8 @@ export function MarketModal({
                 </button>
               </div>
             ) : (
-              harvestedEntries.map(({ crop, qty }) => {
+              <>
+              {harvestedEntries.map(({ crop, qty }) => {
                 const badge = CROP_BADGES[crop.id];
                 const totalBucks = qty * crop.sellBucksPerUnit;
                 const totalGold = (qty * crop.sellGoldPerUnit).toFixed(2);
@@ -386,7 +396,82 @@ export function MarketModal({
                     </div>
                   </div>
                 );
-              })
+              })}
+              {otherSellableEntries.map(({ item, qty }) => {
+                const totalBucks = qty * item.sellBucksPerUnit;
+                const totalGold = (qty * item.sellGoldPerUnit).toFixed(2);
+                const slug = item.key.replace(':', '_');
+                return (
+                  <div
+                    key={item.key}
+                    data-testid={`market-sell-row-${slug}`}
+                    className="bg-[#faebd0] border border-[#b57a42] rounded p-2.5 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded border-2 border-[#b57a42] bg-[#fff4da] flex items-center justify-center text-base shrink-0">
+                          {item.emoji}
+                        </div>
+                        <div>
+                          <div className="pixel-font text-[11px] font-bold">
+                            {item.name} ×{qty}
+                          </div>
+                          <div className="text-[11px] text-[#5e3414]">
+                            Unit: {item.sellBucksPerUnit} B
+                            {item.sellGoldPerUnit > 0
+                              ? ` or ${item.sellGoldPerUnit.toFixed(2)} HG`
+                              : ' (Bucks only)'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid={`market-sell-${slug}-bucks-1`}
+                        disabled={busy || qty < 1 || !onSellItem}
+                        onClick={() => onSellItem?.(item.key, 1, 'bucks')}
+                        className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                      >
+                        Sell 1 ({item.sellBucksPerUnit}B)
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`market-sell-${slug}-bucks-all`}
+                        disabled={busy || qty < 1 || !onSellItem}
+                        onClick={() => onSellItem?.(item.key, qty, 'bucks')}
+                        className="zone-chip active pixel-font px-2 py-0.5 font-bold disabled:opacity-40"
+                      >
+                        Sell All ({totalBucks}B)
+                      </button>
+                      {item.sellGoldPerUnit > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            data-testid={`market-sell-${slug}-gold-1`}
+                            disabled={busy || qty < 1 || !onSellItem}
+                            onClick={() => onSellItem?.(item.key, 1, 'gold')}
+                            className="zone-chip pixel-font px-2 py-0.5 disabled:opacity-40"
+                          >
+                            🪙 1 ({item.sellGoldPerUnit.toFixed(2)}HG)
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`market-sell-${slug}-gold-all`}
+                            disabled={busy || qty < 1 || !onSellItem}
+                            onClick={() => onSellItem?.(item.key, qty, 'gold')}
+                            className="zone-chip active pixel-font px-2 py-0.5 font-bold disabled:opacity-40"
+                          >
+                            🪙 All ({totalGold}HG)
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              </>
             ))}
         </div>
       </div>

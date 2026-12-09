@@ -1,4 +1,6 @@
 import { CROP_CONFIGS } from './economy.js';
+import { getItemDef } from './items.js';
+import { getRecursiveEmbeddedWater } from './production.js';
 import type { CropId } from './types.js';
 
 export const ORDER_BOARD_MIN_SLOTS = 6;
@@ -46,11 +48,7 @@ export function getBoatCrateCount(level: number): number {
 }
 
 export function getItemEmbeddedWater(itemKey: string): number {
-  if (!itemKey.startsWith('crop:')) return 0;
-  const cropId = itemKey.slice(5) as CropId;
-  const crop = CROP_CONFIGS[cropId];
-  if (!crop) return 0;
-  return round4(crop.waterCost / crop.maxYield);
+  return getRecursiveEmbeddedWater(itemKey);
 }
 
 export function getItemBaseValues(itemKey: string): {
@@ -67,6 +65,17 @@ export function getItemBaseValues(itemKey: string): {
       embeddedWaterPerUnit: 0,
       label: 'Wood',
       cropId: null,
+    };
+  }
+  const def = getItemDef(itemKey);
+  if (def) {
+    const cropId = itemKey.startsWith('crop:') ? (itemKey.slice(5) as CropId) : null;
+    return {
+      bucksPerUnit: def.sellBucksPerUnit,
+      goldPerUnit: def.sellGoldPerUnit,
+      embeddedWaterPerUnit: getRecursiveEmbeddedWater(itemKey),
+      label: def.name,
+      cropId,
     };
   }
   if (itemKey.startsWith('crop:')) {

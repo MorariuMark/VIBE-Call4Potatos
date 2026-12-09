@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S3.1
+## Next Task: S3.3
 
 ## Current Status
 - **Active Phase:** Sprint 3 — Hay Day Production Core, Animals & Tools
@@ -53,8 +53,8 @@
 - [x] S2.6 Achievements (~30), Farm Almanac (Farmhouse landmark) & Bug Bash 2 (`sprint-2-complete`)
 
 ### Sprint 3 — Hay Day Production Core, Animals & Tools
-- [ ] S3.1 Generalized Item Registry (`ITEM_DEFS`) & Shed/Market generalization
-- [ ] S3.2 Recursive embedded water & gold ceiling for crafted goods
+- [x] S3.1 Generalized Item Registry (`ITEM_DEFS`) & Shed/Market generalization
+- [x] S3.2 Recursive embedded water & gold ceiling for crafted goods
 - [ ] S3.3 Production Building Framework (`ProductionRepository`, `buildings`, `production_jobs`)
 - [ ] S3.4 Windmill → Feed Mill (Lv 3 + repaired barn)
 - [ ] S3.5 Repaired Barn → Animal Husbandry (`AnimalRepository`, Coop/Pig/Sheep/Cow, Dormant/Tonic)
