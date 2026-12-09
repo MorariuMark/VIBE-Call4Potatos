@@ -88,7 +88,9 @@ import { loadBoostWindows } from './RainstormRepository.js';
 import {
   loadBeautyXpBonusPct,
   loadRoadsideStandSnapshot,
+  syncAndLoadActiveWorldEvent,
   syncAndLoadVisitors,
+  triggerWorldEventInTx,
 } from './LivingValleyRepository.js';
 import {
   mintGoldWithCapInTx,
@@ -185,6 +187,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM rainstorm_boosts WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM villager_visitors WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM roadside_listings WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM world_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -377,6 +380,13 @@ export class FarmRepository {
       farmBeauty: calculateFarmBeauty(placements),
       visitors: syncAndLoadVisitors(this.db, profileId, level, nowMs, this.runtime),
       roadsideStand: loadRoadsideStandSnapshot(this.db, profileId, nowMs),
+      worldEvent: syncAndLoadActiveWorldEvent(
+        this.db,
+        profileId,
+        Number(p.created_at_ms ?? nowMs),
+        nowMs,
+        this.runtime,
+      ),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows),
@@ -2031,6 +2041,17 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE world_events
+             SET starts_at_ms = starts_at_ms - ?, expires_at_ms = expires_at_ms - ?
+             WHERE profile_id = ? AND status = 'active'`,
+          )
+          .run(shiftMs, shiftMs, profileId);
+      }
+
+      if (patch.triggerWorldEvent) {
+        triggerWorldEventInTx(this.db, profileId, patch.triggerWorldEvent, nowMs, this.runtime);
       }
     });
 

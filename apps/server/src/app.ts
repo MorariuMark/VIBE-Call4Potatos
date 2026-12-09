@@ -442,6 +442,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return { profile: livingValleyRepo.cancelStandSlot(id, parsedSlot) };
   });
 
+  app.post('/api/profiles/:id/events/:eventId/claim', async (req) => {
+    const { id, eventId } = req.params as { id: string; eventId: string };
+    return livingValleyRepo.claimWorldEvent(id, eventId);
+  });
+
+  app.post('/api/profiles/:id/events/:eventId/merchant/buy', async (req) => {
+    const { id, eventId } = req.params as { id: string; eventId: string };
+    const body = (req.body ?? {}) as { offerId?: unknown };
+    const offerId = assertNonEmptyString(body.offerId, 'offerId', 64);
+    return livingValleyRepo.buyMerchantOffer(id, eventId, offerId);
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

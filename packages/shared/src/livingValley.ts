@@ -1,4 +1,9 @@
-import type { DecorKind, FarmBeautySnapshot, GridPlacement } from './types.js';
+import type {
+  DecorKind,
+  FarmBeautySnapshot,
+  GridPlacement,
+  WorldEventType,
+} from './types.js';
 
 export const MAX_FARM_BEAUTY_XP_PCT = 10;
 export const SCARECROW_PROTECTION_RADIUS = 3;
@@ -191,3 +196,42 @@ export function calculateStandSaleSeconds(pricePerUnit: number, baseBucks: numbe
   }
   return Math.round(180 + ((ratio - 1.0) / 0.5) * 180);
 }
+
+export const RAIN_CLOUD_FREE_WATER = 0.5;
+
+export const WORLD_EVENT_DURATIONS_SEC: Record<WorldEventType, number> = {
+  rain_cloud: 300,
+  traveling_merchant: 7200,
+  crow_raid: 20,
+};
+
+export interface TravelingMerchantOfferDef {
+  id: string;
+  title: string;
+  costBucks: number;
+  rewards: Array<{ itemKey: string; quantity: number }>;
+}
+
+export const TRAVELING_MERCHANT_OFFERS: readonly TravelingMerchantOfferDef[] = [
+  {
+    id: 'merchant_seed_pouch',
+    title: 'Exotic Seed Pouch (6 Wheat + 4 Potato Seeds)',
+    costBucks: 18,
+    rewards: [
+      { itemKey: 'seed:wheat', quantity: 6 },
+      { itemKey: 'seed:potato', quantity: 4 },
+    ],
+  },
+  {
+    id: 'merchant_stone_crate',
+    title: 'Quarry Mason Crate (6 Quarry Stone)',
+    costBucks: 55,
+    rewards: [{ itemKey: 'mat:stone', quantity: 6 }],
+  },
+  {
+    id: 'merchant_plank_bundle',
+    title: 'Timberwright Bundle (4 Oak Planks)',
+    costBucks: 65,
+    rewards: [{ itemKey: 'crafted:oak_plank', quantity: 4 }],
+  },
+] as const;

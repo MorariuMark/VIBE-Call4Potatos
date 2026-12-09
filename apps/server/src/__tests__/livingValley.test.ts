@@ -217,4 +217,89 @@ describe('Living Valley S6.1 Decor, Farm Beauty XP & Scarecrows', () => {
       await app.close();
     }
   });
+
+  it('triggers and resolves diegetic World Events (rain_cloud Zero Free Fiat, crow_raid scarecrow, traveling_merchant) (S6.4)', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const created = (await app.inject({
+        method: 'POST',
+        url: '/api/profiles',
+        payload: { name: 'EventWatcher' },
+      })).json() as { profile: { id: string; water: number; backedWaterBalance: number } };
+      const pid = created.profile.id;
+      const startWater = created.profile.water;
+      const startBacked = created.profile.backedWaterBalance;
+
+      // 1. Rain Cloud -> +0.50 non-backed water (backedWaterBalance unchanged!)
+      const rcRes = await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { triggerWorldEvent: 'rain_cloud' },
+      });
+      const rcEvtId = (rcRes.json() as { profile: { worldEvent: { id: string } } }).profile.worldEvent.id;
+      const rcClaim = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/events/${rcEvtId}/claim`,
+      });
+      expect(rcClaim.statusCode).toBe(200);
+      const rcJson = rcClaim.json() as {
+        waterGained: number;
+        profile: { water: number; backedWaterBalance: number; worldEvent: unknown };
+      };
+      expect(rcJson.waterGained).toBe(0.5);
+      expect(rcJson.profile.water).toBeCloseTo(startWater + 0.5, 4);
+      expect(rcJson.profile.backedWaterBalance).toBeCloseTo(startBacked, 4);
+      expect(rcJson.profile.worldEvent).toBeNull();
+
+      // 2. Crow Raid with Scarecrow -> auto-repel bonus + 0 Gold
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { level: 3, farmBucks: 500, wood: 20, triggerWorldEvent: 'crow_raid' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/decor/buy`,
+        payload: { decorKind: 'decor_scarecrow' },
+      });
+      const profAfterScare = (
+        await app.inject({ method: 'GET', url: `/api/profiles/${pid}` })
+      ).json() as { profile: { worldEvent: { id: string } } };
+      const crowClaim = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/events/${profAfterScare.profile.worldEvent.id}/claim`,
+      });
+      expect(crowClaim.statusCode).toBe(200);
+      const crowJson = crowClaim.json() as {
+        scarecrowAutoRepelled: boolean;
+        bucksGained: number;
+        profile: { goldMintedTotal: number };
+      };
+      expect(crowJson.scarecrowAutoRepelled).toBe(true);
+      expect(crowJson.bucksGained).toBe(15);
+      expect(crowJson.profile.goldMintedTotal).toBe(0);
+
+      // 3. Traveling Merchant -> buy stone crate bundle
+      const merchTrigger = await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { triggerWorldEvent: 'traveling_merchant' },
+      });
+      const merchId = (merchTrigger.json() as { profile: { worldEvent: { id: string } } }).profile.worldEvent.id;
+      const buyRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/events/${merchId}/merchant/buy`,
+        payload: { offerId: 'merchant_stone_crate' },
+      });
+      expect(buyRes.statusCode).toBe(200);
+      const buyJson = buyRes.json() as {
+        bucksSpent: number;
+        profile: { inventory: Record<string, number> };
+      };
+      expect(buyJson.bucksSpent).toBe(55);
+      expect(buyJson.profile.inventory['mat:stone']).toBe(6);
+    } finally {
+      await app.close();
+    }
+  });
 });

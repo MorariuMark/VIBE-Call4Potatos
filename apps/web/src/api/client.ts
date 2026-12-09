@@ -5,7 +5,9 @@ import type {
   AnimalPenKind,
   BuildingKind,
   BuyDecorResponse,
+  BuyMerchantOfferResponse,
   Claim2xVideoResponse,
+  ClaimWorldEventResponse,
   CollectStandResponse,
   CompleteMinigameResponse,
   CropId,
@@ -332,6 +334,15 @@ export const apiClient = {
   cancelStandSlot: (id: string, slotIndex: number) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/stand/${slotIndex}/cancel`, {
       method: 'POST',
+    }),
+  claimWorldEvent: (id: string, eventId: string) =>
+    request<ClaimWorldEventResponse>(`/api/profiles/${id}/events/${eventId}/claim`, {
+      method: 'POST',
+    }),
+  buyMerchantOffer: (id: string, eventId: string, offerId: string) =>
+    request<BuyMerchantOfferResponse>(`/api/profiles/${id}/events/${eventId}/merchant/buy`, {
+      method: 'POST',
+      body: JSON.stringify({ offerId }),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

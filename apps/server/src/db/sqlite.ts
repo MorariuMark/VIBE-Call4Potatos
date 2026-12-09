@@ -237,6 +237,21 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS world_events (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      starts_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      resolved_at_ms INTEGER,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_world_events_profile
+      ON world_events(profile_id, status, expires_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

@@ -66,6 +66,7 @@ import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { VillagersModal } from './components/VillagersModal.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
+import { WorldEventBanner } from './components/WorldEventBanner.js';
 import { WorldStatusOverlay } from './components/WorldStatusOverlay.js';
 import type { PerfStats } from './scene/PerformanceGuard.js';
 import {
@@ -1781,6 +1782,39 @@ export function App() {
                 }}
                 onToggleEditMode={handleToggleEditMode}
               />
+              {!editMode && (
+                <WorldEventBanner
+                  profile={profile}
+                  busy={busy}
+                  onClaimEvent={(eventId) => {
+                    void runAction(async () => {
+                      const res = await apiClient.claimWorldEvent(profile.id, eventId);
+                      applySnapshot(res.profile);
+                      audioRef.current?.playWater();
+                      if (res.waterGained > 0) {
+                        pushFloatingReward(`+${res.waterGained.toFixed(2)} W`, 'water', 50, 38);
+                        showToast(`Rain Cloud collected: +${res.waterGained.toFixed(2)} Free Water!`);
+                      } else {
+                        pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 46, 42);
+                        pushFloatingReward(`+${res.xpGained} XP`, 'xp', 56, 48);
+                        showToast(
+                          res.scarecrowAutoRepelled
+                            ? `🎃 Scarecrow repelled Crows! +${res.bucksGained} B +${res.xpGained} XP`
+                            : `🐦 Crows shooed! +${res.bucksGained} B +${res.xpGained} XP`,
+                        );
+                      }
+                    });
+                  }}
+                  onBuyMerchantOffer={(eventId, offerId) => {
+                    void runAction(async () => {
+                      const res = await apiClient.buyMerchantOffer(profile.id, eventId, offerId);
+                      applySnapshot(res.profile);
+                      audioRef.current?.playCoin();
+                      showToast(`Purchased Merchant bundle (-${res.bucksSpent} B)!`);
+                    });
+                  }}
+                />
+              )}
               {!editMode && (
                 <Hotbar
                   activeTool={activeTool}

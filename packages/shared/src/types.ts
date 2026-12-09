@@ -141,6 +141,42 @@ export interface CollectStandResponse {
   quantity: number;
 }
 
+export type WorldEventType = 'rain_cloud' | 'traveling_merchant' | 'crow_raid';
+
+export interface MerchantOfferSnapshot {
+  id: string;
+  title: string;
+  costBucks: number;
+  rewards: Array<{ itemKey: string; quantity: number }>;
+  purchased: boolean;
+}
+
+export interface WorldEventSnapshot {
+  id: string;
+  eventType: WorldEventType;
+  title: string;
+  description: string;
+  startsAtMs: number;
+  expiresAtMs: number;
+  remainingSeconds: number;
+  offers?: MerchantOfferSnapshot[];
+}
+
+export interface ClaimWorldEventResponse {
+  profile: ProfileSnapshot;
+  eventType: WorldEventType;
+  waterGained: number;
+  bucksGained: number;
+  xpGained: number;
+  scarecrowAutoRepelled: boolean;
+}
+
+export interface BuyMerchantOfferResponse {
+  profile: ProfileSnapshot;
+  offerId: string;
+  bucksSpent: number;
+}
+
 export interface GridFootprint {
   footprintW: number;
   footprintD: number;
@@ -362,6 +398,7 @@ export interface ProfileSnapshot {
   farmBeauty: FarmBeautySnapshot;
   visitors: VillagerVisitorSnapshot[];
   roadsideStand: RoadsideListingSnapshot[];
+  worldEvent: WorldEventSnapshot | null;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -644,6 +681,7 @@ export interface DevPatchProfileRequest {
   crops?: Partial<Record<CropId, number>>;
   fastForwardSeconds?: number;
   geoTier?: GeoRpmTier;
+  triggerWorldEvent?: WorldEventType;
 }
 
 export interface BoostWindow {

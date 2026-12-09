@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S6.4
+## Next Task: S6.5
 
 ## Current Status
 - **Active Phase:** Sprint 6 — Living Valley
@@ -81,7 +81,7 @@
 - [x] S6.1 Decor shop + Farm Beauty score + Scarecrow protection
 - [x] S6.2 Villager visitors (2.5D sticker NPCs at homestead gate)
 - [x] S6.3 Roadside stand (4 slots, deterministic NPC buyers)
-- [ ] S6.4 Diegetic world events (Rain Cloud, Traveling Merchant, Crow Raid)
+- [x] S6.4 Diegetic world events (Rain Cloud, Traveling Merchant, Crow Raid)
 - [ ] S6.5 Real-time day/night + Lock to Day + fireflies/lanterns
 - [ ] S6.6 Sprint 6 Bug Bash & Playtest D (`sprint-6-complete`)
 
