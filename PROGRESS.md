@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S3.9
+## Next Task: S4.1
 
 ## Current Status
-- **Active Phase:** Sprint 3 — Hay Day Production Core, Animals & Tools
+- **Active Phase:** Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-2-complete`
+- **Last Verified Commit:** `sprint-3-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -61,7 +61,7 @@
 - [x] S3.6 Crafting Stations (Bakery, Preserves Kitchen, Loom, Dairy)
 - [x] S3.7 Materials loop (Mine Quarry, Sawmill planks, Forge tool upgrades)
 - [x] S3.8 Full-graph Truck Orders & Boat + 3-order Hot Streak bonus
-- [ ] S3.9 Sprint 3 Bug Bash & Playtest C (`sprint-3-complete`)
+- [x] S3.9 Sprint 3 Bug Bash & Playtest C (`sprint-3-complete`)
 
 ### Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
 - [ ] S4.1 Level ladder to 30 + 4 additional crops (Strawberry, Sugarcane, Cotton, Sunflower)

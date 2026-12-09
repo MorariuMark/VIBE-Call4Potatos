@@ -226,7 +226,7 @@ export const apiClient = {
       body: JSON.stringify({ recipeId }),
     }),
   collectProductionJob: (id: string, jobId: string) =>
-    request<{ profile: ProfileSnapshot; itemKey: string; quantity: number; xpGained: number }>(
+    request<{ profile: ProfileSnapshot; outputItemKey: string; quantity: number; xpGained: number }>(
       `/api/profiles/${id}/jobs/${jobId}/collect`,
       { method: 'POST' },
     ),

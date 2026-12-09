@@ -2009,7 +2009,7 @@ export function App() {
                   const res = await apiClient.collectProductionJob(profile.id, jobId);
                   applySnapshot(res.profile);
                   audioRef.current?.playCoin();
-                  const label = ITEM_DEFS[res.itemKey]?.name ?? res.itemKey;
+                  const label = ITEM_DEFS[res.outputItemKey]?.name ?? res.outputItemKey;
                   pushFloatingReward(`+${res.quantity} ${label}`, 'xp', 48, 42);
                   pushFloatingReward(`+${res.xpGained} XP`, 'xp', 56, 48);
                   showToast(`Collected ${res.quantity}× ${label} (+${res.xpGained} XP)!`);
