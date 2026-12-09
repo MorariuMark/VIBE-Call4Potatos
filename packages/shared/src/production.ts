@@ -633,7 +633,7 @@ export const ORCHARD_TREE_DEFS: Record<OrchardTreeKind, OrchardTreeDef> = {
     growthSeconds: 3600,
     yieldQty: 3,
     fruitItemKey: 'fruit:apple',
-    xpPerHarvest: 48,
+    xpPerHarvest: 70,
   },
   cherry: {
     kind: 'cherry',
@@ -647,7 +647,7 @@ export const ORCHARD_TREE_DEFS: Record<OrchardTreeKind, OrchardTreeDef> = {
     growthSeconds: 7200,
     yieldQty: 3,
     fruitItemKey: 'fruit:cherry',
-    xpPerHarvest: 85,
+    xpPerHarvest: 120,
   },
 };
 

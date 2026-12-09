@@ -131,7 +131,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 86400,
     sellBucksPerUnit: 20,
     sellGoldPerUnit: 1.05,
-    xpPerHarvest: 54,
+    xpPerHarvest: 65,
   },
   corn: {
     id: 'corn',
@@ -147,7 +147,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 86400,
     sellBucksPerUnit: 26,
     sellGoldPerUnit: 1.16,
-    xpPerHarvest: 70,
+    xpPerHarvest: 95,
   },
   pumpkin: {
     id: 'pumpkin',
@@ -163,7 +163,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 129600,
     sellBucksPerUnit: 70,
     sellGoldPerUnit: 2.96,
-    xpPerHarvest: 110,
+    xpPerHarvest: 150,
   },
   sugarcane: {
     id: 'sugarcane',
@@ -179,7 +179,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 129600,
     sellBucksPerUnit: 58,
     sellGoldPerUnit: 2.35,
-    xpPerHarvest: 130,
+    xpPerHarvest: 165,
   },
   golden_berry: {
     id: 'golden_berry',
@@ -195,7 +195,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 172800,
     sellBucksPerUnit: 115,
     sellGoldPerUnit: 3.82,
-    xpPerHarvest: 180,
+    xpPerHarvest: 260,
   },
   cotton: {
     id: 'cotton',
@@ -211,7 +211,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 172800,
     sellBucksPerUnit: 105,
     sellGoldPerUnit: 4.1,
-    xpPerHarvest: 225,
+    xpPerHarvest: 290,
   },
   sunflower: {
     id: 'sunflower',
@@ -227,7 +227,7 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     matureGraceSeconds: 172800,
     sellBucksPerUnit: 145,
     sellGoldPerUnit: 5.1,
-    xpPerHarvest: 310,
+    xpPerHarvest: 380,
   },
 };
 
@@ -328,26 +328,26 @@ export const LEVEL_XP_THRESHOLDS = [
   1150, // Lv 8
   1600, // Lv 9
   2200, // Lv 10
-  2900, // Lv 11
-  3700, // Lv 12
-  4600, // Lv 13
-  5600, // Lv 14
-  6750, // Lv 15
-  8000, // Lv 16
-  9350, // Lv 17
-  10800, // Lv 18
-  12350, // Lv 19
-  14000, // Lv 20
-  15750, // Lv 21
-  17600, // Lv 22
-  19550, // Lv 23
-  21600, // Lv 24
-  23750, // Lv 25
-  26000, // Lv 26
-  28400, // Lv 27
-  31000, // Lv 28
-  34000, // Lv 29
-  37500, // Lv 30
+  2500, // Lv 11
+  2850, // Lv 12
+  3250, // Lv 13
+  3650, // Lv 14
+  4100, // Lv 15
+  4550, // Lv 16
+  5050, // Lv 17
+  5550, // Lv 18
+  6100, // Lv 19
+  6700, // Lv 20
+  7350, // Lv 21
+  8050, // Lv 22
+  8750, // Lv 23
+  9500, // Lv 24
+  10300, // Lv 25
+  11150, // Lv 26
+  12050, // Lv 27
+  13000, // Lv 28
+  14000, // Lv 29
+  15200, // Lv 30
 ] as const;
 
 export function levelForXp(xp: number): number {
