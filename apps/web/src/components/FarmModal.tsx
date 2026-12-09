@@ -2,8 +2,11 @@ import {
   BARN_REPAIR_CONFIG,
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
+  DECOR_DEFS,
+  DECOR_KINDS,
   FARM_ZONES,
   ITEM_DEFS,
+  MAX_FARM_BEAUTY_XP_PCT,
   ORCHARD_MAX_TREES,
   ORCHARD_TREE_DEFS,
   SHED_UPGRADE_TIERS,
@@ -12,12 +15,13 @@ import {
   getDirtPlotCostBucks,
   getMaxSeedConversionBatches,
   type CropId,
+  type DecorKind,
   type OrchardTreeKind,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
 import { useEffect, useState } from 'react';
 
-export type FarmModalTab = 'shop' | 'shed' | 'barn' | 'orchard';
+export type FarmModalTab = 'shop' | 'shed' | 'barn' | 'orchard' | 'decor';
 
 interface FarmModalProps {
   profile: ProfileSnapshot;
@@ -35,6 +39,7 @@ interface FarmModalProps {
   onPlantOrchardTree?: (kind: OrchardTreeKind) => void;
   onWaterOrchardTree?: (treeId: string) => void;
   onHarvestOrchardTree?: (treeId: string) => void;
+  onBuyDecor?: (kind: DecorKind) => void;
 }
 
 export function FarmModal({
@@ -53,6 +58,7 @@ export function FarmModal({
   onPlantOrchardTree,
   onWaterOrchardTree,
   onHarvestOrchardTree,
+  onBuyDecor,
 }: FarmModalProps) {
   const [sprinklerPrefill, setSprinklerPrefill] = useState('0');
   const [clockDeltaMs, setClockDeltaMs] = useState(0);
@@ -94,7 +100,7 @@ export function FarmModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
           <button
             type="button"
             data-testid="farm-tab-shop"
@@ -126,6 +132,14 @@ export function FarmModal({
             className={`zone-chip pixel-font py-1.5 font-bold ${activeTab === 'orchard' ? 'active' : ''}`}
           >
             🍎 Orchard ({profile.orchardTrees.length}/{ORCHARD_MAX_TREES})
+          </button>
+          <button
+            type="button"
+            data-testid="farm-tab-decor"
+            onClick={() => onChangeTab('decor')}
+            className={`zone-chip pixel-font py-1.5 font-bold ${activeTab === 'decor' ? 'active' : ''}`}
+          >
+            🌷 Decor (+{profile.farmBeauty.xpBonusPct}%)
           </button>
         </div>
 
@@ -520,6 +534,64 @@ export function FarmModal({
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'decor' && (
+            <div className="flex flex-col gap-2">
+              <div
+                data-testid="farm-beauty-summary"
+                className="rounded border-2 border-[#d99b1e] bg-[#fff8dc] p-2.5 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div>
+                  <div className="pixel-font text-[10.5px] font-bold text-[#78350f]">
+                    ✨ FARM BEAUTY SCORE: {profile.farmBeauty.beautyScore} (+{profile.farmBeauty.xpBonusPct}% / max +{MAX_FARM_BEAUTY_XP_PCT}% Harvest XP)
+                  </div>
+                  <div className="text-[11px] text-[#5e3414]">
+                    Every 5 beauty points adds +1% Harvest XP. 🎃 Scarecrows active:{' '}
+                    <b>{profile.farmBeauty.scarecrowCount}</b> (repels Crow Raids!).
+                  </div>
+                </div>
+              </div>
+
+              {DECOR_KINDS.map((kind) => {
+                const def = DECOR_DEFS[kind];
+                const stoneOwned = profile.inventory['mat:stone'] ?? 0;
+                const unlocked = profile.level >= def.unlockLevel;
+                const canAfford =
+                  unlocked &&
+                  profile.farmBucks >= def.costBucks &&
+                  profile.wood >= def.costWood &&
+                  stoneOwned >= def.costStone;
+                return (
+                  <div
+                    key={kind}
+                    className="rounded border border-[#b57a42] bg-[#faebd0] p-2 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="pixel-font text-[10.5px] font-bold">
+                        {def.emoji} {def.name} (+{def.beautyPoints} Beauty)
+                      </div>
+                      <div className="text-[10.5px] text-[#5e3414]">
+                        Lv {def.unlockLevel} • {def.costBucks} B
+                        {def.costWood > 0 ? ` + ${def.costWood} Wood` : ''}
+                        {def.costStone > 0 ? ` + ${def.costStone} Stone` : ''}
+                        {def.nightGlow ? ' • Glows warm at night!' : ''}
+                        {def.protectsCrops ? ' • Auto-repels Crow Raids!' : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`buy-decor-${kind}`}
+                      disabled={busy || !canAfford}
+                      onClick={() => onBuyDecor?.(kind)}
+                      className="zone-chip active pixel-font px-2.5 py-1 text-[10px] font-bold disabled:opacity-40 shrink-0"
+                    >
+                      {unlocked ? 'Buy & Place' : `Lv ${def.unlockLevel}`}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

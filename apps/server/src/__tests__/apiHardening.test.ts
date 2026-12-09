@@ -82,6 +82,8 @@ describe('API input hardening (P0.3)', () => {
         { label: 'ads claim-2x empty adToken', method: 'POST', url: `/api/profiles/${profileId}/ads/claim-2x`, payload: { roundId: 'r1', adToken: '' } },
         { label: 'rainstorm activate missing adToken', method: 'POST', url: `/api/profiles/${profileId}/rainstorm/activate`, payload: {} },
         { label: 'rainstorm activate empty adToken', method: 'POST', url: `/api/profiles/${profileId}/rainstorm/activate`, payload: { adToken: '' } },
+        { label: 'decor buy missing decorKind', method: 'POST', url: `/api/profiles/${profileId}/decor/buy`, payload: {} },
+        { label: 'decor buy invalid decorKind', method: 'POST', url: `/api/profiles/${profileId}/decor/buy`, payload: { decorKind: 'solid_gold_statue' } },
       ];
 
       for (const c of invalidCases) {

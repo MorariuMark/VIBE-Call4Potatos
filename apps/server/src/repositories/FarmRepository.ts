@@ -24,9 +24,11 @@ import {
   STARTER_PLACEMENTS,
   STARTER_RESOURCES,
   WOODPILE_CAPACITY,
+  applyBeautyXpBonus,
   applyGoldMintCap,
   calculateBoatContractRewards,
   calculateCropToSeedConversion,
+  calculateFarmBeauty,
   calculateGoldenHarvestBonus,
   calculateOrderRewards,
   calculateShedCapacity,
@@ -83,6 +85,7 @@ import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
+import { loadBeautyXpBonusPct } from './LivingValleyRepository.js';
 import {
   mintGoldWithCapInTx,
   spendWaterInTx,
@@ -365,6 +368,7 @@ export class FarmRepository {
         personalBests: this.loadPersonalBests(profileId),
       },
       rainstormBoost: evaluateRainstormBoostStatus(boostWindows, nowMs),
+      farmBeauty: calculateFarmBeauty(placements),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows),
@@ -575,8 +579,9 @@ export class FarmRepository {
       const goldenChance = GOLDEN_HARVEST_CHANCE_PCT + getHoeGoldenBonusPct(hoeTier);
       goldenHarvest = this.runtime.randomInt(0, 100) < goldenChance;
       const bonus = goldenHarvest ? calculateGoldenHarvestBonus(cropId) : { bonusBucks: 0, bonusXp: 0 };
+      const beautyPct = loadBeautyXpBonusPct(this.db, profileId);
+      xpGained = applyBeautyXpBonus(crop.xpPerHarvest + bonus.bonusXp, beautyPct);
       bonusBucks = bonus.bonusBucks;
-      xpGained = crop.xpPerHarvest + bonus.bonusXp;
       const nextXp = Number(p.xp) + xpGained;
       const nextLevel = levelForXp(nextXp);
 
@@ -700,6 +705,7 @@ export class FarmRepository {
       let currentLevel = Number(p.level);
 
       const boostWindows = loadBoostWindows(this.db, profileId);
+      const beautyPct = loadBeautyXpBonusPct(this.db, profileId);
       for (const row of plotRows) {
         const plotId = String(row.plot_id);
         const cropId = row.crop_id ? (String(row.crop_id) as CropId) : null;
@@ -725,7 +731,7 @@ export class FarmRepository {
         }
 
         currentShedUsed += slotsNeeded;
-        const xpGained = crop.xpPerHarvest;
+        const xpGained = applyBeautyXpBonus(crop.xpPerHarvest, beautyPct);
         currentXp += xpGained;
         currentLevel = levelForXp(currentXp);
         harvestedCount += 1;

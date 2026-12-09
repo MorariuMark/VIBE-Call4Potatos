@@ -3,6 +3,7 @@ import {
   COMPOST_SALVAGE_CONFIG,
   CROP_CONFIGS,
   GOLDEN_HARVEST_CHANCE_PCT,
+  applyBeautyXpBonus,
   calculateGoldenHarvestBonus,
   calculateShedCapacity,
   calculateShedUsed,
@@ -19,6 +20,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 import { emitGameEventInTx } from './QuestRepository.js';
+import { loadBeautyXpBonusPct } from './LivingValleyRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
 import { spendWaterInTx } from './solvency.js';
 
@@ -70,6 +72,7 @@ export class PlotBatchRepository {
       );
 
       const boostWindows = loadBoostWindows(this.db, profileId);
+      const beautyXpPct = loadBeautyXpBonusPct(this.db, profileId);
       let plantedAny = false;
 
       for (const item of actions) {
@@ -85,6 +88,7 @@ export class PlotBatchRepository {
               wood: currentWood,
               shedCap,
               hoeTier,
+              beautyXpPct,
             },
             nowMs,
             boostWindows,
@@ -151,6 +155,7 @@ export class PlotBatchRepository {
       wood: number;
       shedCap: number;
       hoeTier: number;
+      beautyXpPct: number;
     },
     nowMs: number,
     boostWindows: readonly BoostWindow[],
@@ -255,7 +260,7 @@ export class PlotBatchRepository {
       const goldenChance = GOLDEN_HARVEST_CHANCE_PCT + getHoeGoldenBonusPct(state.hoeTier);
       const goldenHarvest = this.runtime.randomInt(0, 100) < goldenChance;
       const bonus = goldenHarvest ? calculateGoldenHarvestBonus(cropId) : { bonusBucks: 0, bonusXp: 0 };
-      const xpGained = crop.xpPerHarvest + bonus.bonusXp;
+      const xpGained = applyBeautyXpBonus(crop.xpPerHarvest + bonus.bonusXp, state.beautyXpPct);
       const nextXp = state.xp + xpGained;
       const nextLevel = levelForXp(nextXp);
       const nextBucks = state.bucks + bonus.bonusBucks;

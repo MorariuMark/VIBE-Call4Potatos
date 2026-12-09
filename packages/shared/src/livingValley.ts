@@ -1,0 +1,122 @@
+import type { DecorKind, FarmBeautySnapshot, GridPlacement } from './types.js';
+
+export const MAX_FARM_BEAUTY_XP_PCT = 10;
+export const SCARECROW_PROTECTION_RADIUS = 3;
+
+export interface DecorDef {
+  kind: DecorKind;
+  name: string;
+  emoji: string;
+  unlockLevel: number;
+  costBucks: number;
+  costWood: number;
+  costStone: number;
+  beautyPoints: number;
+  protectsCrops?: boolean;
+  nightGlow?: boolean;
+}
+
+export const DECOR_DEFS: Record<DecorKind, DecorDef> = {
+  decor_flower_bed: {
+    kind: 'decor_flower_bed',
+    name: 'Flower Bed',
+    emoji: '🌷',
+    unlockLevel: 1,
+    costBucks: 35,
+    costWood: 0,
+    costStone: 0,
+    beautyPoints: 3,
+  },
+  decor_picket_fence: {
+    kind: 'decor_picket_fence',
+    name: 'White Picket Fence',
+    emoji: '🪵',
+    unlockLevel: 1,
+    costBucks: 25,
+    costWood: 2,
+    costStone: 0,
+    beautyPoints: 2,
+  },
+  decor_hay_bale: {
+    kind: 'decor_hay_bale',
+    name: 'Cozy Hay Bale',
+    emoji: '🌾',
+    unlockLevel: 2,
+    costBucks: 45,
+    costWood: 0,
+    costStone: 0,
+    beautyPoints: 4,
+  },
+  decor_stone_lantern: {
+    kind: 'decor_stone_lantern',
+    name: 'Stone Lantern',
+    emoji: '🏮',
+    unlockLevel: 2,
+    costBucks: 60,
+    costWood: 0,
+    costStone: 2,
+    beautyPoints: 5,
+    nightGlow: true,
+  },
+  decor_scarecrow: {
+    kind: 'decor_scarecrow',
+    name: 'Straw Scarecrow',
+    emoji: '🎃',
+    unlockLevel: 3,
+    costBucks: 90,
+    costWood: 6,
+    costStone: 0,
+    beautyPoints: 6,
+    protectsCrops: true,
+  },
+  decor_fountain: {
+    kind: 'decor_fountain',
+    name: 'Stone Fountain',
+    emoji: '⛲',
+    unlockLevel: 5,
+    costBucks: 240,
+    costWood: 0,
+    costStone: 8,
+    beautyPoints: 12,
+  },
+};
+
+export const DECOR_KINDS = Object.keys(DECOR_DEFS) as DecorKind[];
+
+export function isDecorKind(val: unknown): val is DecorKind {
+  return typeof val === 'string' && val in DECOR_DEFS;
+}
+
+/**
+ * Computes Farm Beauty score, XP bonus percentage (capped at +10%), and Scarecrow count.
+ */
+export function calculateFarmBeauty(
+  placements: readonly Pick<GridPlacement, 'kind'>[],
+): FarmBeautySnapshot {
+  let beautyScore = 0;
+  let scarecrowCount = 0;
+  for (const pl of placements) {
+    if (isDecorKind(pl.kind)) {
+      const def = DECOR_DEFS[pl.kind];
+      beautyScore += def.beautyPoints;
+      if (def.protectsCrops) {
+        scarecrowCount += 1;
+      }
+    }
+  }
+  const xpBonusPct = Math.min(MAX_FARM_BEAUTY_XP_PCT, Math.floor(beautyScore / 5));
+  return {
+    beautyScore,
+    xpBonusPct,
+    scarecrowCount,
+  };
+}
+
+/**
+ * Applies Farm Beauty XP bonus (+0% to +10% max). Never affects Gold or Water payouts.
+ */
+export function applyBeautyXpBonus(baseXp: number, xpBonusPct: number): number {
+  const safeBase = Math.max(0, Math.floor(baseXp));
+  const clampedPct = Math.max(0, Math.min(MAX_FARM_BEAUTY_XP_PCT, Math.floor(xpBonusPct)));
+  return Math.round(safeBase * (1 + clampedPct / 100));
+}

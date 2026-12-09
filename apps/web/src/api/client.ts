@@ -4,9 +4,11 @@ import type {
   AutoFarmRunResult,
   AnimalPenKind,
   BuildingKind,
+  BuyDecorResponse,
   Claim2xVideoResponse,
   CompleteMinigameResponse,
   CropId,
+  DecorKind,
   DeliverTruckOrderResult,
   DevPatchProfileRequest,
   HarvestOrchardResponse,
@@ -294,6 +296,13 @@ export const apiClient = {
     request<ActivateRainstormResponse>(`/api/profiles/${id}/rainstorm/activate`, {
       method: 'POST',
       body: JSON.stringify({ adToken }),
+    }),
+  buyDecor: (id: string, decorKind: DecorKind, gridX?: number, gridZ?: number) =>
+    request<BuyDecorResponse>(`/api/profiles/${id}/decor/buy`, {
+      method: 'POST',
+      body: JSON.stringify(
+        gridX !== undefined && gridZ !== undefined ? { decorKind, gridX, gridZ } : { decorKind },
+      ),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

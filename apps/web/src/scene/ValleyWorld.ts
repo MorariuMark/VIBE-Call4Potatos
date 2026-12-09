@@ -5,9 +5,11 @@ import {
   TILE_SIZE,
   getRotatedFootprint,
   gridToWorld,
+  isDecorKind,
   type AnimalPenKind,
   type AnimalPenSnapshot,
   type CropId,
+  type DecorKind,
   type OrchardTreeSnapshot,
   type PlacementRecord,
   type PlotCropStage,
@@ -1140,6 +1142,76 @@ export function buildValleyWorld(
     });
     movableGroups.set(p.id, spGroup);
     worldGroup.add(spGroup);
+  };
+
+  const decorEntries = new Map<string, THREE.Group>();
+  const decorWoodMat = toonMat({ color: 0xf4efe6 });
+  const decorSoilMat = toonMat({ color: 0x6b4325 });
+  const decorPetalMat = toonMat({ color: 0xf43f5e });
+  const decorGoldMat = toonMat({ color: 0xfbbf24 });
+  const decorStrawMat = toonMat({ color: 0xd99b26 });
+  const decorStoneMat = toonMat({ color: 0x8b939c });
+  const decorWaterMat = toonMat({ color: 0x4aa8ff });
+  const decorLanternGlassMat = toonMat({
+    color: 0xffe07d,
+    emissive: 0xffae33,
+    emissiveIntensity: 0.45,
+  });
+  lanternGlassMats.push(decorLanternGlassMat);
+
+  const createDecorEntry = (p: PlacementRecord) => {
+    if (decorEntries.has(p.id)) return;
+    const kind = p.kind as DecorKind;
+    const center = gridToWorld(p.gridX, p.gridZ, p.footprintW, p.footprintD);
+    const grp = new THREE.Group();
+    grp.position.set(center.x, 0, center.z);
+
+    const addPart = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      outlines.addOutline(m, 1.04);
+      m.userData = { clickType: 'decor', placementId: p.id, decorKind: kind };
+      grp.add(m);
+      return m;
+    };
+
+    if (kind === 'decor_flower_bed') {
+      addPart(new THREE.BoxGeometry(1.1, 0.18, 0.9), decorSoilMat, 0, 0.09, 0);
+      addPart(new THREE.DodecahedronGeometry(0.18, 0), decorPetalMat, -0.28, 0.28, -0.14);
+      addPart(new THREE.DodecahedronGeometry(0.18, 0), decorGoldMat, 0.02, 0.3, 0.16);
+      addPart(new THREE.DodecahedronGeometry(0.18, 0), decorPetalMat, 0.3, 0.27, -0.08);
+    } else if (kind === 'decor_picket_fence') {
+      addPart(new THREE.BoxGeometry(1.5, 0.12, 0.14), decorWoodMat, 0, 0.56, 0);
+      addPart(new THREE.BoxGeometry(1.5, 0.12, 0.14), decorWoodMat, 0, 0.26, 0);
+      for (const px of [-0.52, -0.18, 0.18, 0.52]) {
+        addPart(new THREE.BoxGeometry(0.16, 0.78, 0.18), decorWoodMat, px, 0.39, 0);
+      }
+    } else if (kind === 'decor_hay_bale') {
+      addPart(new THREE.BoxGeometry(1.05, 0.65, 0.85), decorStrawMat, 0, 0.325, 0);
+      addPart(new THREE.BoxGeometry(0.82, 0.45, 0.65), decorGoldMat, 0.04, 0.84, 0);
+    } else if (kind === 'decor_stone_lantern') {
+      addPart(new THREE.BoxGeometry(0.65, 0.22, 0.65), decorStoneMat, 0, 0.11, 0);
+      addPart(new THREE.CylinderGeometry(0.14, 0.18, 0.65, 6), decorStoneMat, 0, 0.54, 0);
+      addPart(new THREE.BoxGeometry(0.38, 0.36, 0.38), decorLanternGlassMat, 0, 1.02, 0);
+      addPart(new THREE.ConeGeometry(0.42, 0.26, 4), decorStoneMat, 0, 1.32, 0);
+    } else if (kind === 'decor_scarecrow') {
+      addPart(new THREE.CylinderGeometry(0.08, 0.1, 1.45, 6), decorWoodMat, 0, 0.72, 0);
+      addPart(new THREE.BoxGeometry(1.15, 0.12, 0.12), decorWoodMat, 0, 1.1, 0);
+      addPart(new THREE.BoxGeometry(0.46, 0.52, 0.3), decorPetalMat, 0, 1.02, 0);
+      addPart(new THREE.BoxGeometry(0.38, 0.38, 0.38), decorGoldMat, 0, 1.44, 0);
+      addPart(new THREE.ConeGeometry(0.38, 0.24, 6), decorStrawMat, 0, 1.72, 0);
+    } else if (kind === 'decor_fountain') {
+      addPart(new THREE.CylinderGeometry(0.84, 0.9, 0.28, 10), decorStoneMat, 0, 0.14, 0);
+      addPart(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 10), decorWaterMat, 0, 0.28, 0);
+      addPart(new THREE.CylinderGeometry(0.22, 0.28, 0.65, 8), decorStoneMat, 0, 0.58, 0);
+      addPart(new THREE.CylinderGeometry(0.42, 0.26, 0.18, 8), decorStoneMat, 0, 0.96, 0);
+    }
+
+    decorEntries.set(p.id, grp);
+    movableGroups.set(p.id, grp);
+    worldGroup.add(grp);
   };
 
   const setSprinklersState = (sprinklers: SprinklerSnapshot[]) => {
@@ -2693,6 +2765,7 @@ export function buildValleyWorld(
   const syncPlacements = (placements: PlacementRecord[]) => {
     const activePlotIds = new Set<string>();
     const activeSprinklerIds = new Set<string>();
+    const activeDecorIds = new Set<string>();
     let plotIndex = 0;
     for (const p of placements) {
       if (p.kind === 'dirt_plot') {
@@ -2710,6 +2783,13 @@ export function buildValleyWorld(
         }
         const spEntry = sprinklerEntries.get(p.id);
         if (spEntry) spEntry.group.visible = true;
+      } else if (isDecorKind(p.kind)) {
+        activeDecorIds.add(p.id);
+        if (!decorEntries.has(p.id)) {
+          createDecorEntry(p);
+        }
+        const decorGroup = decorEntries.get(p.id);
+        if (decorGroup) decorGroup.visible = true;
       }
       movePlacementMesh(p);
     }
@@ -2721,6 +2801,11 @@ export function buildValleyWorld(
     for (const [spId, spEntry] of sprinklerEntries.entries()) {
       if (!activeSprinklerIds.has(spId)) {
         spEntry.group.visible = false;
+      }
+    }
+    for (const [decorId, dGroup] of decorEntries.entries()) {
+      if (!activeDecorIds.has(decorId)) {
+        dGroup.visible = false;
       }
     }
   };

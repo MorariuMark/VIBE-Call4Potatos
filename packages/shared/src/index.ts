@@ -8,3 +8,4 @@ export * from './production.js';
 export * from './orders.js';
 export * from './minigames.js';
 export * from './quests.js';
+export * from './livingValley.js';

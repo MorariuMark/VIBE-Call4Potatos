@@ -13,7 +13,7 @@ interface TopBarProps {
   onFocusReadyPlots: () => void;
   onBatchHarvest: () => void;
   onBatchWater: () => void;
-  onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn' | 'orchard') => void;
+  onOpenFarmModal: (tab: 'shop' | 'shed' | 'barn' | 'orchard' | 'decor') => void;
   onOpenMarket: () => void;
   onOpenWell: () => void;
   onOpenRainBarrel: () => void;

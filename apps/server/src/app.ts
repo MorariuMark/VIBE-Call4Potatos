@@ -7,6 +7,7 @@ import {
   type AdPurpose,
   type AnimalPenKind,
   type BuildingKind,
+  type DecorKind,
   type DevPatchProfileRequest,
   type OrchardTreeKind,
   type ToolKind,
@@ -25,6 +26,7 @@ import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import { RainstormRepository } from './repositories/RainstormRepository.js';
+import { LivingValleyRepository } from './repositories/LivingValleyRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
   assertCropId,
@@ -57,6 +59,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const workshopRepo = new WorkshopRepository(db, repo, runtime);
   const orchardRepo = new OrchardRepository(db, repo, runtime);
   const rainstormRepo = new RainstormRepository(db, repo, runtime);
+  const livingValleyRepo = new LivingValleyRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
@@ -380,6 +383,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const body = (req.body ?? {}) as { adToken?: unknown };
     const adToken = assertNonEmptyString(body.adToken, 'adToken', 128);
     return rainstormRepo.activateBoost(id, adToken, adProvider);
+  });
+
+  app.post('/api/profiles/:id/decor/buy', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { decorKind?: unknown; gridX?: unknown; gridZ?: unknown };
+    const decorKind = assertNonEmptyString(body.decorKind, 'decorKind', 64) as DecorKind;
+    const gridX = body.gridX === undefined ? undefined : assertGridCoord(body.gridX, 'gridX');
+    const gridZ = body.gridZ === undefined ? undefined : assertGridCoord(body.gridZ, 'gridZ');
+    return livingValleyRepo.buyDecor(id, decorKind, gridX, gridZ);
   });
 
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {

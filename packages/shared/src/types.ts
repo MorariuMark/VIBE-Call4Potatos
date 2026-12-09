@@ -70,6 +70,14 @@ export type CropId =
 
 export type GridRotation = 0 | 90 | 180 | 270;
 
+export type DecorKind =
+  | 'decor_flower_bed'
+  | 'decor_picket_fence'
+  | 'decor_hay_bale'
+  | 'decor_stone_lantern'
+  | 'decor_scarecrow'
+  | 'decor_fountain';
+
 export type PlacementKind =
   | 'farmhouse'
   | 'well'
@@ -77,7 +85,20 @@ export type PlacementKind =
   | 'repaired_barn'
   | 'shed'
   | 'dirt_plot'
-  | 'sprinkler';
+  | 'sprinkler'
+  | DecorKind;
+
+export interface FarmBeautySnapshot {
+  beautyScore: number;
+  xpBonusPct: number;
+  scarecrowCount: number;
+}
+
+export interface BuyDecorResponse {
+  profile: ProfileSnapshot;
+  placementId: string;
+  decorKind: DecorKind;
+}
 
 export interface GridFootprint {
   footprintW: number;
@@ -297,6 +318,7 @@ export interface ProfileSnapshot {
   nextMinigameAvailableAtMs: number | null;
   minigameMeta: MinigameMetaSnapshot;
   rainstormBoost: RainstormBoostSnapshot;
+  farmBeauty: FarmBeautySnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];

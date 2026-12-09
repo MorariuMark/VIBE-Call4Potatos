@@ -2411,6 +2411,16 @@ export function App() {
                   showToast(`Harvested ${res.quantity}× ${label} (+${res.xpGained} XP)!`);
                 });
               }}
+              onBuyDecor={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.buyDecor(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
+                  showToast(
+                    `Placed decor! Farm Beauty: ${res.profile.farmBeauty.beautyScore} (+${res.profile.farmBeauty.xpBonusPct}% Harvest XP)`,
+                  );
+                });
+              }}
             />
           )}
 
