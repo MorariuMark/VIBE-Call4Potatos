@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S3.7
+## Next Task: S3.8
 
 ## Current Status
 - **Active Phase:** Sprint 3 — Hay Day Production Core, Animals & Tools
@@ -59,7 +59,7 @@
 - [x] S3.4 Windmill → Feed Mill (Lv 3 + repaired barn)
 - [x] S3.5 Repaired Barn → Animal Husbandry (`AnimalRepository`, Coop/Pig/Sheep/Cow, Dormant/Tonic)
 - [x] S3.6 Crafting Stations (Bakery, Preserves Kitchen, Loom, Dairy)
-- [ ] S3.7 Materials loop (Mine Quarry, Sawmill planks, Forge tool upgrades)
+- [x] S3.7 Materials loop (Mine Quarry, Sawmill planks, Forge tool upgrades)
 - [ ] S3.8 Full-graph Truck Orders & Boat + 3-order Hot Streak bonus
 - [ ] S3.9 Sprint 3 Bug Bash & Playtest C (`sprint-3-complete`)
 

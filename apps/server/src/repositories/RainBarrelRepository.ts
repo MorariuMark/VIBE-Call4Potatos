@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   RAIN_BARREL_TIERS,
   evaluateRainBarrel,
+  getCanRainBarrelMultiplier,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
@@ -30,16 +31,22 @@ export class RainBarrelRepository {
     runImmediateTransaction(this.db, () => {
       const p = this.db
         .prepare(
-          'SELECT id, rain_barrel_tier, rain_barrel_collected_at_ms FROM profiles WHERE id = ?',
+          'SELECT id, rain_barrel_tier, rain_barrel_collected_at_ms, can_tier FROM profiles WHERE id = ?',
         )
         .get(profileId) as
-        | { id: string; rain_barrel_tier: number; rain_barrel_collected_at_ms: number }
+        | {
+            id: string;
+            rain_barrel_tier: number;
+            rain_barrel_collected_at_ms: number;
+            can_tier: number;
+          }
         | undefined;
       if (!p) {
         throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
       }
 
       const tier = Number(p.rain_barrel_tier ?? 1);
+      const canTier = Number(p.can_tier ?? 1);
       const collectedAtMs = Number(p.rain_barrel_collected_at_ms ?? nowMs);
       const barrel = evaluateRainBarrel(tier, collectedAtMs, nowMs);
 
@@ -51,7 +58,8 @@ export class RainBarrelRepository {
         );
       }
 
-      waterCollected = barrel.storedWater;
+      const canMultiplier = getCanRainBarrelMultiplier(canTier);
+      waterCollected = Math.round(barrel.storedWater * canMultiplier * 100) / 100;
       creditFreeWaterInTx(this.db, profileId, waterCollected, nowMs);
       this.db
         .prepare(

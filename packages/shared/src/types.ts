@@ -256,6 +256,9 @@ export interface ProfileSnapshot {
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
   animalPens: AnimalPenSnapshot[];
+  tools: ToolTiersSnapshot;
+  quarry: QuarryStatusSnapshot;
+  orderStreak: number;
   serverTimeMs: number;
 }
 
@@ -270,6 +273,36 @@ export type BuildingKind =
 export type AnimalPenKind = 'chicken_coop' | 'pig_pen' | 'sheep_pasture' | 'cow_stall';
 
 export type ToolKind = 'hoe' | 'can' | 'axe';
+
+export interface ToolTiersSnapshot {
+  hoeTier: number;
+  canTier: number;
+  axeTier: number;
+}
+
+export interface QuarryStatusSnapshot {
+  unlocked: boolean;
+  unlockLevel: number;
+  lastMinedAtMs: number | null;
+  cooldownRemainingSeconds: number;
+  canMine: boolean;
+  ironUnlocked: boolean;
+  goldUnlocked: boolean;
+}
+
+export interface MineQuarryResponse {
+  profile: ProfileSnapshot;
+  stoneGained: number;
+  ironGained: number;
+  goldOreGained: number;
+  xpGained: number;
+}
+
+export interface UpgradeToolResponse {
+  profile: ProfileSnapshot;
+  toolKind: ToolKind;
+  newTier: number;
+}
 
 export type ProductionJobStatus = 'queued' | 'in_progress' | 'ready';
 

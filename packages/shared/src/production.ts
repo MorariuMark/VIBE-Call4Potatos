@@ -1,5 +1,5 @@
 import { CROP_CONFIGS } from './economy.js';
-import type { AnimalPenKind, BuildingKind, CropId, ToolKind } from './types.js';
+import type { AnimalPenKind, BuildingKind, CropId, QuarryStatusSnapshot, ToolKind } from './types.js';
 
 export type { AnimalPenKind, BuildingKind, ToolKind };
 
@@ -562,6 +562,39 @@ function round4(val: number): number {
  * Recursively computes worst-case embedded water cost per unit across crops,
  * animal husbandry products, feed mill items, and multi-stage crafted goods.
  */
+export function evaluateQuarryStatus(
+  level: number,
+  lastMinedAtMs: number | null,
+  nowMs: number,
+): QuarryStatusSnapshot {
+  const unlocked = level >= QUARRY_CONFIG.unlockLevel;
+  const cooldownMs = QUARRY_CONFIG.cooldownSeconds * 1000;
+  const remainingMs =
+    lastMinedAtMs !== null ? Math.max(0, lastMinedAtMs + cooldownMs - nowMs) : 0;
+  const cooldownRemainingSeconds = Math.ceil(remainingMs / 1000);
+  return {
+    unlocked,
+    unlockLevel: QUARRY_CONFIG.unlockLevel,
+    lastMinedAtMs,
+    cooldownRemainingSeconds,
+    canMine: unlocked && cooldownRemainingSeconds === 0,
+    ironUnlocked: level >= QUARRY_CONFIG.ironUnlockLevel,
+    goldUnlocked: level >= QUARRY_CONFIG.goldUnlockLevel,
+  };
+}
+
+export function getHoeGoldenBonusPct(tier: number): number {
+  return tier === 2 ? 2 : tier >= 3 ? 4 : 0;
+}
+
+export function getAxeWoodBonus(tier: number): number {
+  return tier === 2 ? 1 : tier >= 3 ? 2 : 0;
+}
+
+export function getCanRainBarrelMultiplier(tier: number): number {
+  return tier === 2 ? 1.15 : tier >= 3 ? 1.3 : 1;
+}
+
 export function getRecursiveEmbeddedWater(
   itemKey: string,
   visited: Set<string> = new Set(),

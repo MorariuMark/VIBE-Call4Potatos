@@ -47,6 +47,11 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       rain_barrel_tier INTEGER NOT NULL DEFAULT 1,
       rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0,
       tutorial_skipped INTEGER NOT NULL DEFAULT 0,
+      hoe_tier INTEGER NOT NULL DEFAULT 1,
+      can_tier INTEGER NOT NULL DEFAULT 1,
+      axe_tier INTEGER NOT NULL DEFAULT 1,
+      quarry_last_mined_at_ms INTEGER,
+      order_streak INTEGER NOT NULL DEFAULT 0,
       auto_harvest INTEGER NOT NULL DEFAULT 0,
       auto_plant_mode TEXT NOT NULL DEFAULT 'none',
       auto_plant_crop_id TEXT,
@@ -289,6 +294,21 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('tutorial_skipped')) {
     db.exec('ALTER TABLE profiles ADD COLUMN tutorial_skipped INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('hoe_tier')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN hoe_tier INTEGER NOT NULL DEFAULT 1;');
+  }
+  if (!profileCols.has('can_tier')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN can_tier INTEGER NOT NULL DEFAULT 1;');
+  }
+  if (!profileCols.has('axe_tier')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN axe_tier INTEGER NOT NULL DEFAULT 1;');
+  }
+  if (!profileCols.has('quarry_last_mined_at_ms')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN quarry_last_mined_at_ms INTEGER;');
+  }
+  if (!profileCols.has('order_streak')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN order_streak INTEGER NOT NULL DEFAULT 0;');
   }
 
   const sprinklerCols = new Set(

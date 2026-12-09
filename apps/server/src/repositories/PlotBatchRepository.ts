@@ -7,6 +7,7 @@ import {
   calculateShedCapacity,
   calculateShedUsed,
   evaluatePlotState,
+  getHoeGoldenBonusPct,
   levelForXp,
   type CropId,
   type PlotBatchAction,
@@ -60,6 +61,7 @@ export class PlotBatchRepository {
       let currentXp = Number(profile.xp);
       let currentLevel = Number(profile.level);
       const currentWood = Number(profile.wood);
+      const hoeTier = Number(profile.hoe_tier ?? 1);
       const shedCap = calculateShedCapacity(
         Number(profile.shed_tier),
         Boolean(profile.barn_repaired),
@@ -79,6 +81,7 @@ export class PlotBatchRepository {
               level: currentLevel,
               wood: currentWood,
               shedCap,
+              hoeTier,
             },
             nowMs,
           );
@@ -143,6 +146,7 @@ export class PlotBatchRepository {
       level: number;
       wood: number;
       shedCap: number;
+      hoeTier: number;
     },
     nowMs: number,
   ): {
@@ -242,7 +246,8 @@ export class PlotBatchRepository {
         );
       }
 
-      const goldenHarvest = this.runtime.randomInt(0, 100) < GOLDEN_HARVEST_CHANCE_PCT;
+      const goldenChance = GOLDEN_HARVEST_CHANCE_PCT + getHoeGoldenBonusPct(state.hoeTier);
+      const goldenHarvest = this.runtime.randomInt(0, 100) < goldenChance;
       const bonus = goldenHarvest ? calculateGoldenHarvestBonus(cropId) : { bonusBucks: 0, bonusXp: 0 };
       const xpGained = crop.xpPerHarvest + bonus.bonusXp;
       const nextXp = state.xp + xpGained;

@@ -29,10 +29,13 @@ import {
   calculateShedUsed,
   doesSprinklerCoverPlot,
   evaluatePlotState,
+  evaluateQuarryStatus,
   evaluateRainBarrel,
   footprintsOverlap,
+  getAxeWoodBonus,
   getBoatCrateCount,
   getDirtPlotCostBucks,
+  getHoeGoldenBonusPct,
   getItemBaseValues,
   getOrderBoardSlotCount,
   getUtcDayBoundsMs,
@@ -339,6 +342,19 @@ export class FarmRepository {
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
       animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs),
+      tools: {
+        hoeTier: Number(p.hoe_tier ?? 1),
+        canTier: Number(p.can_tier ?? 1),
+        axeTier: Number(p.axe_tier ?? 1),
+      },
+      quarry: evaluateQuarryStatus(
+        level,
+        p.quarry_last_mined_at_ms !== null && p.quarry_last_mined_at_ms !== undefined
+          ? Number(p.quarry_last_mined_at_ms)
+          : null,
+        nowMs,
+      ),
+      orderStreak: Number(p.order_streak ?? 0),
       serverTimeMs: nowMs,
     };
   }
@@ -521,7 +537,9 @@ export class FarmRepository {
       }
 
       harvestedCrop = cropId;
-      goldenHarvest = this.runtime.randomInt(0, 100) < GOLDEN_HARVEST_CHANCE_PCT;
+      const hoeTier = Number(p.hoe_tier ?? 1);
+      const goldenChance = GOLDEN_HARVEST_CHANCE_PCT + getHoeGoldenBonusPct(hoeTier);
+      goldenHarvest = this.runtime.randomInt(0, 100) < goldenChance;
       const bonus = goldenHarvest ? calculateGoldenHarvestBonus(cropId) : { bonusBucks: 0, bonusXp: 0 };
       bonusBucks = bonus.bonusBucks;
       xpGained = crop.xpPerHarvest + bonus.bonusXp;
@@ -962,10 +980,12 @@ export class FarmRepository {
         throw new DomainError(409, 'TREE_RESPAWNING', `Tree regrowing (~${minsLeft}m left)`);
       }
 
-      woodGained = this.runtime.randomInt(
-        FOREST_WOOD_CONFIG.minWood,
-        FOREST_WOOD_CONFIG.maxWood + 1,
-      );
+      const axeTier = Number(p.axe_tier ?? 1);
+      woodGained =
+        this.runtime.randomInt(
+          FOREST_WOOD_CONFIG.minWood,
+          FOREST_WOOD_CONFIG.maxWood + 1,
+        ) + getAxeWoodBonus(axeTier);
       const currentWood = Number(p.wood);
 
       if (currentWood + woodGained > WOODPILE_CAPACITY) {
@@ -1902,10 +1922,11 @@ export class FarmRepository {
         this.db
           .prepare(
             `UPDATE profiles
-             SET rain_barrel_collected_at_ms = rain_barrel_collected_at_ms - ?
+             SET rain_barrel_collected_at_ms = rain_barrel_collected_at_ms - ?,
+                 quarry_last_mined_at_ms = CASE WHEN quarry_last_mined_at_ms IS NOT NULL THEN quarry_last_mined_at_ms - ? ELSE NULL END
              WHERE id = ?`,
           )
-          .run(shiftMs, profileId);
+          .run(shiftMs, shiftMs, profileId);
         this.db
           .prepare(
             `UPDATE production_jobs

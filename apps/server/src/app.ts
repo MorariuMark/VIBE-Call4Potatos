@@ -6,6 +6,7 @@ import {
   type AnimalPenKind,
   type BuildingKind,
   type DevPatchProfileRequest,
+  type ToolKind,
   type UpdateAutoFarmRequest,
 } from '@valleyyield/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -18,6 +19,7 @@ import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
 import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
+import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
   assertCropId,
   assertGridCoord,
@@ -46,6 +48,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const questRepo = new QuestRepository(db, repo, runtime);
   const productionRepo = new ProductionRepository(db, repo, runtime);
   const animalRepo = new AnimalRepository(db, repo, runtime);
+  const workshopRepo = new WorkshopRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -442,6 +445,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
     }
     return { profile: animalRepo.revivePen(id, penKind as AnimalPenKind) };
+  });
+
+  app.post('/api/profiles/:id/quarry/mine', async (req) => {
+    const { id } = req.params as { id: string };
+    return workshopRepo.mineQuarry(id);
+  });
+
+  app.post('/api/profiles/:id/forge/upgrade-tool', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { toolKind?: unknown };
+    const toolKind = assertNonEmptyString(body.toolKind, 'toolKind', 16);
+    if (toolKind !== 'hoe' && toolKind !== 'can' && toolKind !== 'axe') {
+      throw new DomainError(400, 'INVALID_TOOL', `Unknown tool: ${toolKind}`);
+    }
+    return workshopRepo.upgradeTool(id, toolKind as ToolKind);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

@@ -69,6 +69,9 @@ describe('API input hardening (P0.3)', () => {
         { label: 'boat crate out-of-range', method: 'POST', url: `/api/profiles/${profileId}/boat/crates/999/load`, payload: {} },
         // Orders deliver
         { label: 'order deliver empty itemKey', method: 'POST', url: `/api/profiles/${profileId}/orders/order_1/deliver`, payload: { itemKey: '' } },
+        // Forge tool upgrade
+        { label: 'forge upgrade missing toolKind', method: 'POST', url: `/api/profiles/${profileId}/forge/upgrade-tool`, payload: {} },
+        { label: 'forge upgrade bad toolKind', method: 'POST', url: `/api/profiles/${profileId}/forge/upgrade-tool`, payload: { toolKind: 'laser' } },
       ];
 
       for (const c of invalidCases) {
