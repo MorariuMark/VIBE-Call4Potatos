@@ -2115,6 +2115,32 @@ export function App() {
                 });
               }}
               onClaimQuest={handleClaimQuest}
+              onStartWheelAd={async () => {
+                try {
+                  return await apiClient.startAdVideo(profile.id, 'wheel_spin');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Could not start rewarded video');
+                  return null;
+                }
+              }}
+              onSpinWheel={async (mode, adToken) => {
+                try {
+                  const res = await apiClient.spinWheel(profile.id, mode, adToken);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(
+                    res.rewardLabel,
+                    res.segment.rewardType === 'bucks' ? 'bucks' : 'water',
+                    50,
+                    36,
+                  );
+                  showToast(`Harvest Wheel: ${res.rewardLabel}!`);
+                  return res;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Wheel spin failed');
+                  return null;
+                }
+              }}
             />
           )}
 

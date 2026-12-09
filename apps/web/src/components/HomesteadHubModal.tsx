@@ -3,10 +3,14 @@ import {
   MAX_GOLD_PER_WATER,
   getCropAverageMetrics,
   type CropId,
+  type HarvestWheelSpinMode,
   type ProfileSnapshot,
   type QuestProgressSnapshot,
+  type SpinWheelResponse,
+  type StartAdResponse,
 } from '@valleyyield/shared';
 import { useState } from 'react';
+import { StubAdOverlay } from './StubAdOverlay';
 
 interface HomesteadHubModalProps {
   profile: ProfileSnapshot;
@@ -14,9 +18,11 @@ interface HomesteadHubModalProps {
   onClose: () => void;
   onClaimDailyStreak: () => void;
   onClaimQuest: (quest: QuestProgressSnapshot) => void;
+  onStartWheelAd: () => Promise<StartAdResponse | null>;
+  onSpinWheel: (mode: HarvestWheelSpinMode, adToken?: string) => Promise<SpinWheelResponse | null>;
 }
 
-type HubTab = 'daily' | 'achievements' | 'almanac' | 'stats';
+type HubTab = 'daily' | 'wheel' | 'achievements' | 'almanac' | 'stats';
 type AchFilter = 'all' | 'ready' | 'claimed';
 
 function formatGrowthTime(seconds: number): string {
@@ -34,9 +40,14 @@ export function HomesteadHubModal({
   onClose,
   onClaimDailyStreak,
   onClaimQuest,
+  onStartWheelAd,
+  onSpinWheel,
 }: HomesteadHubModalProps) {
   const [tab, setTab] = useState<HubTab>('daily');
   const [achFilter, setAchFilter] = useState<AchFilter>('all');
+  const [wheelAngleDeg, setWheelAngleDeg] = useState(0);
+  const [wheelRewardText, setWheelRewardText] = useState<string | null>(null);
+  const [pendingWheelAd, setPendingWheelAd] = useState<StartAdResponse | null>(null);
 
   const { dailyStreak, daily, achievements, stats, unlockedCosmetics } = profile.quests;
   const readyDailyCount = daily.filter((q) => q.completed && !q.claimed).length;
@@ -50,6 +61,34 @@ export function HomesteadHubModal({
   });
 
   const crops = Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>;
+
+  const { harvestWheel } = profile;
+  const wheelGradientStops = (() => {
+    let acc = 0;
+    return harvestWheel.segments
+      .map((seg) => {
+        const start = acc;
+        acc += seg.weight;
+        return `${seg.colorHex} ${start}% ${acc}%`;
+      })
+      .join(', ');
+  })();
+
+  const handleSpinResult = (res: SpinWheelResponse | null) => {
+    if (!res) return;
+    let acc = 0;
+    let midWeight = 50;
+    for (const seg of harvestWheel.segments) {
+      if (seg.id === res.segment.id) {
+        midWeight = acc + seg.weight / 2;
+        break;
+      }
+      acc += seg.weight;
+    }
+    const targetDeg = 360 - (midWeight / 100) * 360;
+    setWheelAngleDeg((prev) => prev + 720 + ((targetDeg - (prev % 360) + 360) % 360));
+    setWheelRewardText(`Won ${res.rewardLabel}!`);
+  };
 
   return (
     <div
@@ -76,7 +115,7 @@ export function HomesteadHubModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             data-testid="homestead-tab-daily"
@@ -86,6 +125,16 @@ export function HomesteadHubModal({
             }`}
           >
             🎁 Daily ({readyDailyCount + (dailyStreak.canClaimToday ? 1 : 0)})
+          </button>
+          <button
+            type="button"
+            data-testid="homestead-tab-wheel"
+            onClick={() => setTab('wheel')}
+            className={`zone-chip pixel-font py-1.5 px-2 text-[9.5px] font-bold ${
+              tab === 'wheel' ? 'active' : ''
+            }`}
+          >
+            🎡 Wheel {harvestWheel.freeReady ? '●' : ''}
           </button>
           <button
             type="button"
@@ -378,8 +427,117 @@ export function HomesteadHubModal({
               </div>
             </div>
           )}
+
+          {tab === 'wheel' && (
+            <div data-testid="homestead-wheel-panel" className="flex flex-col gap-3">
+              <div className="bg-[#f7e7cb] border border-[#b9834c] rounded p-3 flex flex-col sm:flex-row items-center gap-4">
+                <div className="relative flex flex-col items-center shrink-0">
+                  <div className="text-sm font-bold text-[#9a2e1f] -mb-1 z-10">▼</div>
+                  <div
+                    className="w-36 h-36 rounded-full border-4 border-[#5a2f15] shadow-md transition-transform duration-700 ease-out"
+                    style={{
+                      background: `conic-gradient(${wheelGradientStops})`,
+                      transform: `rotate(${wheelAngleDeg}deg)`,
+                    }}
+                  />
+                </div>
+                <div className="flex-1 flex flex-col gap-2 w-full">
+                  <div className="pixel-font text-[11px] font-bold text-[#4a2610]">
+                    HARVEST PRIZE WHEEL
+                  </div>
+                  <div className="text-[11px] text-[#6b3a1b]">
+                    Spin free once every 4h or watch a sponsored clip up to {harvestWheel.adDailyCap}×/day.
+                    Free Water, Farm Bucks, Seeds &amp; Rainstorm — 0 Gold minted.
+                  </div>
+                  {wheelRewardText && (
+                    <div
+                      data-testid="wheel-last-reward"
+                      className="pixel-font text-[10px] px-2.5 py-1.5 rounded bg-[#dcfce7] border border-[#16a34a] text-[#14532d] font-bold"
+                    >
+                      🎉 {wheelRewardText}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    <button
+                      type="button"
+                      data-testid="spin-wheel-free-btn"
+                      disabled={busy || !harvestWheel.freeReady}
+                      onClick={() => {
+                        void onSpinWheel('free').then(handleSpinResult);
+                      }}
+                      className={`pixel-font px-3 py-1.5 rounded text-[10px] font-bold border ${
+                        harvestWheel.freeReady
+                          ? 'bg-[#2a7b4f] hover:bg-[#359460] border-[#184d31] text-white'
+                          : 'bg-[#d6c2a5] border-[#a88b67] text-[#6b4f34] cursor-not-allowed'
+                      }`}
+                    >
+                      {harvestWheel.freeReady
+                        ? '🎡 Free Spin'
+                        : `⏳ Free in ${Math.ceil(harvestWheel.freeRemainingSeconds / 60)}m`}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="spin-wheel-ad-btn"
+                      disabled={busy || harvestWheel.adSpinsRemaining <= 0}
+                      onClick={() => {
+                        void onStartWheelAd().then((ad) => {
+                          if (ad) setPendingWheelAd(ad);
+                        });
+                      }}
+                      className={`pixel-font px-3 py-1.5 rounded text-[10px] font-bold border ${
+                        harvestWheel.adSpinsRemaining > 0
+                          ? 'bg-[#0284c7] hover:bg-[#0369a1] border-[#075985] text-white'
+                          : 'bg-[#d6c2a5] border-[#a88b67] text-[#6b4f34] cursor-not-allowed'
+                      }`}
+                    >
+                      📺 Ad Spin ({harvestWheel.adSpinsRemaining}/{harvestWheel.adDailyCap})
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-[#f9ecd5] border border-[#c79963] rounded p-2.5">
+                <div className="pixel-font text-[9.5px] font-bold text-[#5d2f14] mb-1.5">
+                  DROP TABLE &amp; EXACT ODDS (EV ≤ 60% TIER-1 CAP)
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10.5px]">
+                  {harvestWheel.segments.map((seg) => (
+                    <div
+                      key={seg.id}
+                      className="flex items-center justify-between gap-1.5 bg-[#fff7e8] border border-[#d6b180] rounded px-2 py-1"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/20"
+                          style={{ backgroundColor: seg.colorHex }}
+                        />
+                        <span className="truncate font-semibold">{seg.label}</span>
+                      </span>
+                      <span className="font-mono font-bold text-[#5a2f15]">{seg.weight}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {pendingWheelAd && (
+        <StubAdOverlay
+          title="Harvest Wheel Bonus Spin"
+          watchSeconds={pendingWheelAd.watchSeconds}
+          busy={busy}
+          onCancel={() => setPendingWheelAd(null)}
+          onClaim={() => {
+            const token = pendingWheelAd.token;
+            void onSpinWheel('ad', token).then((res) => {
+              setPendingWheelAd(null);
+              handleSpinResult(res);
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

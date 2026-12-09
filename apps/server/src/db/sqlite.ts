@@ -252,6 +252,19 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_world_events_profile
       ON world_events(profile_id, status, expires_at_ms);
 
+    CREATE TABLE IF NOT EXISTS wheel_spins (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      spin_mode TEXT NOT NULL,
+      segment_id TEXT NOT NULL,
+      reward_json TEXT NOT NULL DEFAULT '{}',
+      spun_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_wheel_spins_profile_mode
+      ON wheel_spins(profile_id, spin_mode, spun_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

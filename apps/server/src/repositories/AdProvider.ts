@@ -54,7 +54,7 @@ export class StubAdProvider implements AdProvider {
     roundId?: string,
     nowMs = this.runtime.now(),
   ): StartAdResponse {
-    if (purpose !== 'minigame_2x' && purpose !== 'rainstorm_boost') {
+    if (purpose !== 'minigame_2x' && purpose !== 'rainstorm_boost' && purpose !== 'wheel_spin') {
       throw new DomainError(400, 'INVALID_AD_PURPOSE', `Unsupported ad purpose: ${String(purpose)}`);
     }
     if (purpose === 'minigame_2x' && (!roundId || roundId.trim().length === 0)) {

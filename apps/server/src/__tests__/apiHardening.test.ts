@@ -86,6 +86,9 @@ describe('API input hardening (P0.3)', () => {
         { label: 'decor buy invalid decorKind', method: 'POST', url: `/api/profiles/${profileId}/decor/buy`, payload: { decorKind: 'solid_gold_statue' } },
         { label: 'stand list invalid slotIndex', method: 'POST', url: `/api/profiles/${profileId}/stand/list`, payload: { slotIndex: 9, itemKey: 'crop:wheat', quantity: 1, pricePerUnitBucks: 5 } },
         { label: 'stand list invalid price', method: 'POST', url: `/api/profiles/${profileId}/stand/list`, payload: { slotIndex: 0, itemKey: 'crop:wheat', quantity: 1, pricePerUnitBucks: 9999 } },
+        { label: 'wheel spin missing mode', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: {} },
+        { label: 'wheel spin invalid mode', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: { mode: 'unlimited' } },
+        { label: 'wheel spin ad missing token', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: { mode: 'ad' } },
       ];
 
       for (const c of invalidCases) {

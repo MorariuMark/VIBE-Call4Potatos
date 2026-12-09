@@ -86,6 +86,7 @@ import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
+import { loadHarvestWheelSnapshot } from './RetentionRepository.js';
 import {
   loadBeautyXpBonusPct,
   loadRoadsideStandSnapshot,
@@ -189,6 +190,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM villager_visitors WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM roadside_listings WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM world_events WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM wheel_spins WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -408,6 +410,7 @@ export class FarmRepository {
         lastSeenAtMs,
         nowMs,
       ),
+      harvestWheel: loadHarvestWheelSnapshot(this.db, profileId, nowMs),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings,
@@ -2069,6 +2072,13 @@ export class FarmRepository {
              WHERE profile_id = ? AND status = 'active'`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE wheel_spins
+             SET spun_at_ms = spun_at_ms - ?
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, profileId);
       }
 
       if (patch.triggerWorldEvent) {

@@ -17,6 +17,7 @@ import type {
   FulfillVisitorResponse,
   HarvestOrchardResponse,
   HarvestPlotResult,
+  HarvestWheelSpinMode,
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
   MineQuarryResponse,
@@ -27,6 +28,7 @@ import type {
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
+  SpinWheelResponse,
   StartAdResponse,
   StartMinigameResponse,
   ToolKind,
@@ -347,6 +349,11 @@ export const apiClient = {
   ackOfflineSummary: (id: string) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/offline-summary/ack`, {
       method: 'POST',
+    }),
+  spinWheel: (id: string, mode: HarvestWheelSpinMode, adToken?: string) =>
+    request<SpinWheelResponse>(`/api/profiles/${id}/wheel/spin`, {
+      method: 'POST',
+      body: JSON.stringify(adToken ? { mode, adToken } : { mode }),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

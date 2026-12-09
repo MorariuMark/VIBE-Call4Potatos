@@ -323,7 +323,7 @@ export interface StartMinigameResponse {
 
 export type GeoRpmTier = 'tier1' | 'tier2' | 'tier3';
 
-export type AdPurpose = 'minigame_2x' | 'rainstorm_boost';
+export type AdPurpose = 'minigame_2x' | 'rainstorm_boost' | 'wheel_spin';
 
 export interface MinigameMetaSnapshot {
   geoTier: GeoRpmTier;
@@ -400,6 +400,7 @@ export interface ProfileSnapshot {
   roadsideStand: RoadsideListingSnapshot[];
   worldEvent: WorldEventSnapshot | null;
   offlineSummary: OfflineSummarySnapshot | null;
+  harvestWheel: HarvestWheelSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -736,4 +737,36 @@ export interface LayoutPlacementUpdate {
 
 export interface SaveLayoutRequest {
   placements: LayoutPlacementUpdate[];
+}
+
+export type HarvestWheelSpinMode = 'free' | 'ad';
+
+export type HarvestWheelRewardType = 'water' | 'bucks' | 'seed' | 'rainstorm';
+
+export interface HarvestWheelSegmentDef {
+  id: string;
+  label: string;
+  weight: number;
+  rewardType: HarvestWheelRewardType;
+  amount: number;
+  cropId?: CropId;
+  colorHex: string;
+}
+
+export interface HarvestWheelSnapshot {
+  freeCooldownSeconds: number;
+  freeReady: boolean;
+  freeNextAtMs: number | null;
+  freeRemainingSeconds: number;
+  adSpinsToday: number;
+  adDailyCap: number;
+  adSpinsRemaining: number;
+  segments: HarvestWheelSegmentDef[];
+}
+
+export interface SpinWheelResponse {
+  profile: ProfileSnapshot;
+  mode: HarvestWheelSpinMode;
+  segment: HarvestWheelSegmentDef;
+  rewardLabel: string;
 }

@@ -9,6 +9,7 @@ import {
   type BuildingKind,
   type DecorKind,
   type DevPatchProfileRequest,
+  type HarvestWheelSpinMode,
   type OrchardTreeKind,
   type ToolKind,
   type UpdateAutoFarmRequest,
@@ -26,6 +27,7 @@ import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import { RainstormRepository } from './repositories/RainstormRepository.js';
+import { RetentionRepository } from './repositories/RetentionRepository.js';
 import { LivingValleyRepository } from './repositories/LivingValleyRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
@@ -59,6 +61,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const workshopRepo = new WorkshopRepository(db, repo, runtime);
   const orchardRepo = new OrchardRepository(db, repo, runtime);
   const rainstormRepo = new RainstormRepository(db, repo, runtime);
+  const retentionRepo = new RetentionRepository(db, repo, runtime);
   const livingValleyRepo = new LivingValleyRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
@@ -362,7 +365,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as { purpose?: unknown; roundId?: unknown };
     const purpose = assertNonEmptyString(body.purpose, 'purpose', 32);
-    if (purpose !== 'minigame_2x' && purpose !== 'rainstorm_boost') {
+    if (purpose !== 'minigame_2x' && purpose !== 'rainstorm_boost' && purpose !== 'wheel_spin') {
       throw new DomainError(400, 'INVALID_AD_PURPOSE', `Unknown ad purpose: ${purpose}`);
     }
     const roundId =
@@ -457,6 +460,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/offline-summary/ack', async (req) => {
     const { id } = req.params as { id: string };
     return { profile: repo.acknowledgeOfflineSummary(id) };
+  });
+
+  app.post('/api/profiles/:id/wheel/spin', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { mode?: unknown; adToken?: unknown };
+    const mode = assertNonEmptyString(body.mode, 'mode', 16);
+    if (mode !== 'free' && mode !== 'ad') {
+      throw new DomainError(400, 'INVALID_WHEEL_MODE', `Unknown spin mode: ${mode}`);
+    }
+    const adToken =
+      body.adToken === undefined ? undefined : assertNonEmptyString(body.adToken, 'adToken', 128);
+    return retentionRepo.spinWheel(id, mode as HarvestWheelSpinMode, adToken, adProvider);
   });
 
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
