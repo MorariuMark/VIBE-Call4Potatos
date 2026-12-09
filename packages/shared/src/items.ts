@@ -354,6 +354,30 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
     sellable: true,
   },
 
+  // West Orchard Perennial Fruits (Lv 6+)
+  'fruit:apple': {
+    key: 'fruit:apple',
+    name: 'Crisp Apple',
+    emoji: '🍎',
+    category: 'crop',
+    unlockLevel: 6,
+    shedSlotsPerUnit: 1,
+    sellBucksPerUnit: 24,
+    sellGoldPerUnit: 1.05,
+    sellable: true,
+  },
+  'fruit:cherry': {
+    key: 'fruit:cherry',
+    name: 'Sweet Cherry',
+    emoji: '🍒',
+    category: 'crop',
+    unlockLevel: 9,
+    shedSlotsPerUnit: 1,
+    sellBucksPerUnit: 36,
+    sellGoldPerUnit: 1.45,
+    sellable: true,
+  },
+
   // Dairy (Lv 10)
   'crafted:butter': {
     key: 'crafted:butter',

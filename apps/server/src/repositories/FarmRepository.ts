@@ -16,6 +16,7 @@ import {
   MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
   ORDER_BUYER_NAMES,
+  ORCHARD_TREE_DEFS,
   RECIPE_DEFS,
   SHED_UPGRADE_TIERS,
   SPRINKLER_CONFIG,
@@ -59,6 +60,7 @@ import {
   type GridRotation,
   type LayoutPlacementUpdate,
   type LoadBoatCrateResult,
+  type OrchardTreeKind,
   type OrderItemSpec,
   type PlacementKind,
   type PlacementRecord,
@@ -74,6 +76,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { emitGameEventInTx, loadQuestStateSnapshot } from './QuestRepository.js';
 import { loadAnimalPensSnapshot } from './AnimalRepository.js';
+import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import {
   mintGoldWithCapInTx,
@@ -165,6 +168,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM production_jobs WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM production_buildings WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM animal_pens WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM orchard_trees WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -346,6 +350,7 @@ export class FarmRepository {
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
       animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs),
+      orchardTrees: loadOrchardTreesSnapshot(this.db, profileId, nowMs),
       tools: {
         hoeTier: Number(p.hoe_tier ?? 1),
         canTier: Number(p.can_tier ?? 1),
@@ -1947,6 +1952,14 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE orchard_trees
+             SET watered_at_ms = CASE WHEN watered_at_ms IS NOT NULL THEN watered_at_ms - ? ELSE NULL END,
+                 ready_at_ms = CASE WHEN ready_at_ms IS NOT NULL THEN ready_at_ms - ? ELSE NULL END
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, shiftMs, profileId);
       }
     });
 
@@ -2449,10 +2462,21 @@ export class FarmRepository {
       }
     }
 
+    const plantedOrchards = this.db
+      .prepare('SELECT DISTINCT tree_kind FROM orchard_trees WHERE profile_id = ?')
+      .all(profileId) as Array<{ tree_kind: string }>;
+    const fruitKeys: string[] = [];
+    for (const row of plantedOrchards) {
+      const def = ORCHARD_TREE_DEFS[row.tree_kind as OrchardTreeKind];
+      if (def && def.unlockLevel <= level) {
+        fruitKeys.push(def.fruitItemKey);
+      }
+    }
+
     const craftedKeys = Array.from(producible).filter((k) => k.startsWith('crafted:'));
     return {
       cropKeys,
-      advancedKeys: [...animalKeys, ...craftedKeys],
+      advancedKeys: [...animalKeys, ...fruitKeys, ...craftedKeys],
     };
   }
 

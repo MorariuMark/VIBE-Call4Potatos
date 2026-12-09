@@ -10,6 +10,7 @@ import {
   type AnimalPenSnapshot,
   type CameraPresetId,
   type CropId,
+  type OrchardTreeSnapshot,
   type PlacementRecord,
   type PlotCropStage,
   type PlotSnapshot,
@@ -777,6 +778,22 @@ export class ValleySceneManager {
 
   setAnimalPensState(pens: AnimalPenSnapshot[]): void {
     this.world.syncAnimalPens(pens);
+  }
+
+  setOrchardTreesState(trees: OrchardTreeSnapshot[]): void {
+    this.world.syncOrchardTrees(trees);
+  }
+
+  focusZoneReveal(zoneId: ZoneId): void {
+    const z = FARM_ZONES[zoneId];
+    if (!z) return;
+    const centerX = ((z.minX + z.maxX + 1) / 2) * TILE_SIZE;
+    const centerZ = ((z.minZ + z.maxZ + 1) / 2) * TILE_SIZE;
+    this.followFarmerCam = false;
+    this.camGoalTarget.set(centerX, 0.5, centerZ);
+    this.camGoalPos.set(centerX + 10, 14, centerZ + 16);
+    this.camLerpActive = true;
+    this.world.spawnHeart(new THREE.Vector3(centerX, 1.4, centerZ));
   }
 
   performFarmerAction(

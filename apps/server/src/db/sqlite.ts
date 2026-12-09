@@ -261,6 +261,19 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       PRIMARY KEY (profile_id, pen_kind),
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS orchard_trees (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      slot_index INTEGER NOT NULL,
+      tree_kind TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'dry',
+      watered_at_ms INTEGER,
+      ready_at_ms INTEGER,
+      planted_at_ms INTEGER NOT NULL,
+      UNIQUE (profile_id, slot_index),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
   `);
 
   const profileCols = new Set(

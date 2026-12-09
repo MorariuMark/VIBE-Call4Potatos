@@ -99,6 +99,7 @@ export interface PlacementRecord extends GridPlacement {}
 export interface ZoneDefinition {
   id: ZoneId;
   label: string;
+  specialty: string;
   unlockedByDefault: boolean;
   unlockLevel: number;
   unlockBucks: number;
@@ -264,6 +265,7 @@ export interface ProfileSnapshot {
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
   animalPens: AnimalPenSnapshot[];
+  orchardTrees: OrchardTreeSnapshot[];
   tools: ToolTiersSnapshot;
   quarry: QuarryStatusSnapshot;
   orderStreak: number;
@@ -279,6 +281,32 @@ export type BuildingKind =
   | 'dairy';
 
 export type AnimalPenKind = 'chicken_coop' | 'pig_pen' | 'sheep_pasture' | 'cow_stall';
+
+export type OrchardTreeKind = 'apple' | 'cherry';
+
+export type OrchardTreeStatus = 'dry' | 'growing' | 'ready';
+
+export interface OrchardTreeSnapshot {
+  id: string;
+  slotIndex: number;
+  kind: OrchardTreeKind;
+  status: OrchardTreeStatus;
+  wateredAtMs: number | null;
+  readyAtMs: number | null;
+  remainingSeconds: number;
+}
+
+export interface PlantOrchardResponse {
+  profile: ProfileSnapshot;
+  treeId: string;
+}
+
+export interface HarvestOrchardResponse {
+  profile: ProfileSnapshot;
+  fruitItemKey: string;
+  quantity: number;
+  xpGained: number;
+}
 
 export type ToolKind = 'hoe' | 'can' | 'axe';
 

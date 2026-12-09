@@ -8,6 +8,7 @@ import {
   type AnimalPenKind,
   type AnimalPenSnapshot,
   type CropId,
+  type OrchardTreeSnapshot,
   type PlacementRecord,
   type PlotCropStage,
   type SprinklerSnapshot,
@@ -54,6 +55,7 @@ export interface WorldRefs {
   setForestTreeStanding: (treeId: string, standing: boolean) => void;
   setBarnRepaired: (repaired: boolean) => void;
   syncAnimalPens: (pens: AnimalPenSnapshot[]) => void;
+  syncOrchardTrees: (trees: OrchardTreeSnapshot[]) => void;
   syncPlacements: (placements: PlacementRecord[]) => void;
   movePlacementMesh: (placement: PlacementRecord) => void;
   setEditGridVisible: (unlockedZones: ZoneId[], visible: boolean) => void;
@@ -1480,6 +1482,73 @@ export function buildValleyWorld(
     }
   };
 
+  // West Orchard perennial fruit trees (West Orchard Terrace: gridX -12..-3, gridZ 14..19)
+  const orchardGroup = new THREE.Group();
+  worldGroup.add(orchardGroup);
+  const orchardTrunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.35, 7);
+  const orchardCanopyGeo = new THREE.DodecahedronGeometry(0.95, 0);
+  const orchardFruitGeo = new THREE.SphereGeometry(0.18, 6, 5);
+  const orchardMats = {
+    trunk: toonMat({ color: 0x6e4320 }),
+    dryLeaf: toonMat({ color: 0x829c4a }),
+    appleLeaf: toonMat({ color: 0x3b8c28 }),
+    cherryLeaf: toonMat({ color: 0x4aa336 }),
+    appleFruit: toonMat({ color: 0xe62922, emissive: 0x550800, emissiveIntensity: 0.2 }),
+    cherryFruit: toonMat({ color: 0xd91b5c, emissive: 0x4d0420, emissiveIntensity: 0.25 }),
+    blossom: toonMat({ color: 0xffc7df }),
+  };
+  let lastOrchardSignature = '';
+  const syncOrchardTrees = (trees: OrchardTreeSnapshot[]) => {
+    const sig = trees.map((t) => `${t.slotIndex}:${t.kind}:${t.status}`).join('|');
+    if (sig === lastOrchardSignature) return;
+    lastOrchardSignature = sig;
+    while (orchardGroup.children.length > 0) {
+      orchardGroup.remove(orchardGroup.children[0]);
+    }
+    for (const t of trees) {
+      const col = t.slotIndex % 3;
+      const row = Math.floor(t.slotIndex / 3);
+      const center = gridToWorld(-11 + col * 3, 15 + row * 3, 2, 2);
+      const tg = new THREE.Group();
+      tg.position.set(center.x, 0, center.z);
+      const trunk = new THREE.Mesh(orchardTrunkGeo, orchardMats.trunk);
+      trunk.position.y = 0.68;
+      trunk.castShadow = true;
+      tg.add(trunk);
+      const leafMat =
+        t.status === 'dry'
+          ? orchardMats.dryLeaf
+          : t.kind === 'cherry'
+            ? orchardMats.cherryLeaf
+            : orchardMats.appleLeaf;
+      const canopy = new THREE.Mesh(orchardCanopyGeo, leafMat);
+      canopy.position.y = 1.65;
+      canopy.castShadow = true;
+      tg.add(canopy);
+      if (t.status === 'ready' || t.status === 'growing') {
+        const fruitMat =
+          t.status === 'growing'
+            ? orchardMats.blossom
+            : t.kind === 'cherry'
+              ? orchardMats.cherryFruit
+              : orchardMats.appleFruit;
+        const offsets: Array<[number, number, number]> = [
+          [-0.55, 1.55, 0.55],
+          [0.52, 1.78, 0.45],
+          [0.05, 1.92, -0.58],
+          [-0.45, 1.35, -0.45],
+        ];
+        for (const [fx, fy, fz] of offsets) {
+          const fm = new THREE.Mesh(orchardFruitGeo, fruitMat);
+          fm.position.set(fx, fy, fz);
+          if (t.status === 'growing') fm.scale.setScalar(0.6);
+          tg.add(fm);
+        }
+      }
+      orchardGroup.add(tg);
+    }
+  };
+
   // =========================================================================
   // 7. CRAFTING & SMELTING PATIO (Framing Homestead)
   // =========================================================================
@@ -2821,6 +2890,9 @@ export function buildValleyWorld(
       cropPumpkinStemGeo,
       animalBodyGeo,
       animalHeadGeo,
+      orchardTrunkGeo,
+      orchardCanopyGeo,
+      orchardFruitGeo,
     ]);
     const disposedMats = new Set<THREE.Material>([
       leafDarkMat,
@@ -2830,6 +2902,7 @@ export function buildValleyWorld(
       modDewMat,
       ...Object.values(matureCropMats),
       ...Object.values(animalMats),
+      ...Object.values(orchardMats),
     ]);
     for (const g of disposedGeos) g.dispose();
     for (const m of disposedMats) m.dispose();
@@ -2916,6 +2989,7 @@ export function buildValleyWorld(
     setForestTreeStanding,
     setBarnRepaired,
     syncAnimalPens,
+    syncOrchardTrees,
     syncPlacements,
     movePlacementMesh,
     setEditGridVisible,

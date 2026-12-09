@@ -2,10 +2,12 @@ import cors from '@fastify/cors';
 import {
   ANIMAL_PEN_DEFS,
   BUILDING_DEFS,
+  ORCHARD_TREE_DEFS,
   TILE_SIZE,
   type AnimalPenKind,
   type BuildingKind,
   type DevPatchProfileRequest,
+  type OrchardTreeKind,
   type ToolKind,
   type UpdateAutoFarmRequest,
 } from '@valleyyield/shared';
@@ -15,6 +17,7 @@ import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { AnimalRepository } from './repositories/AnimalRepository.js';
+import { OrchardRepository } from './repositories/OrchardRepository.js';
 import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
 import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
@@ -49,6 +52,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const productionRepo = new ProductionRepository(db, repo, runtime);
   const animalRepo = new AnimalRepository(db, repo, runtime);
   const workshopRepo = new WorkshopRepository(db, repo, runtime);
+  const orchardRepo = new OrchardRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -460,6 +464,28 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       throw new DomainError(400, 'INVALID_TOOL', `Unknown tool: ${toolKind}`);
     }
     return workshopRepo.upgradeTool(id, toolKind as ToolKind);
+  });
+
+  app.post('/api/profiles/:id/orchard/plant', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { treeKind?: unknown };
+    const treeKind = assertNonEmptyString(body.treeKind, 'treeKind', 16);
+    if (!(treeKind in ORCHARD_TREE_DEFS)) {
+      throw new DomainError(400, 'INVALID_TREE_KIND', `Unknown orchard tree: ${treeKind}`);
+    }
+    return orchardRepo.plantTree(id, treeKind as OrchardTreeKind);
+  });
+
+  app.post('/api/profiles/:id/orchard/:treeId/water', async (req) => {
+    const { id, treeId } = req.params as { id: string; treeId: string };
+    const cleanTreeId = assertNonEmptyString(treeId, 'treeId', 128);
+    return orchardRepo.waterTree(id, cleanTreeId);
+  });
+
+  app.post('/api/profiles/:id/orchard/:treeId/harvest', async (req) => {
+    const { id, treeId } = req.params as { id: string; treeId: string };
+    const cleanTreeId = assertNonEmptyString(treeId, 'treeId', 128);
+    return orchardRepo.harvestTree(id, cleanTreeId);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

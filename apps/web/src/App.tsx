@@ -42,7 +42,7 @@ import { AutoFarmModal } from './components/AutoFarmModal.js';
 import { BoatDockModal } from './components/BoatDockModal.js';
 import { DevProfileInspector } from './components/DevProfileInspector.js';
 import { EditModeBar } from './components/EditModeBar.js';
-import { FarmModal } from './components/FarmModal.js';
+import { FarmModal, type FarmModalTab } from './components/FarmModal.js';
 import {
   FloatingRewardsLayer,
   type FloatingRewardItem,
@@ -97,7 +97,7 @@ export function App() {
   const [profile, setProfile] = useState<ProfileSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [farmModalTab, setFarmModalTab] = useState<'shop' | 'shed' | 'barn' | null>(null);
+  const [farmModalTab, setFarmModalTab] = useState<FarmModalTab | null>(null);
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
   const [wellModalOpen, setWellModalOpen] = useState(false);
@@ -229,6 +229,7 @@ export function App() {
     }
     mgr.setBarnRepaired(snap.barnRepaired);
     mgr.setAnimalPensState(snap.animalPens);
+    mgr.setOrchardTreesState(snap.orchardTrees);
 
     const activeOrder = snap.truckOrders.find((o) => o.status === 'loading');
     let truckRatio = 0;
@@ -430,6 +431,19 @@ export function App() {
             (pen.status !== 'dormant' &&
               pen.dormantAtMs !== null &&
               estimatedServerNow >= pen.dormantAtMs)
+          ) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      if (!changed) {
+        for (const tree of snap.orchardTrees) {
+          if (
+            tree.status === 'growing' &&
+            tree.readyAtMs !== null &&
+            estimatedServerNow >= tree.readyAtMs
           ) {
             changed = true;
             break;
@@ -794,7 +808,7 @@ export function App() {
     managerRef.current?.performFarmerAction('brokenBarn', 'open', true);
   }, [closeAllModals]);
   const handleOpenFarmTab = useCallback(
-    (tab: 'shop' | 'shed' | 'barn') => {
+    (tab: FarmModalTab) => {
       closeAllModals();
       setFarmModalTab(tab);
     },
@@ -1620,7 +1634,9 @@ export function App() {
                         const res = await apiClient.unlockZone(profile.id, zone.id);
                         setSelectedLockedZone(null);
                         applySnapshot(res.profile);
-                        showToast(`Unlocked ${zone.label}!`);
+                        managerRef.current?.focusZoneReveal(zone.id);
+                        audioRef.current?.playLevelUp();
+                        showToast(`Unlocked ${zone.label} — ${zone.specialty}!`);
                       });
                     }}
                     className="wood-panel px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl hover:brightness-110 active:scale-95 transition-transform cursor-pointer border-2 border-[#ffd54f]"
@@ -2294,6 +2310,33 @@ export function App() {
               }}
               onBuyPlot={() => handleBuyPlot()}
               onBuySprinkler={(initialWater) => handleBuySprinkler(initialWater)}
+              onPlantOrchardTree={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.plantOrchardTree(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playPlant();
+                  showToast(`Planted perennial ${kind === 'apple' ? 'Apple' : 'Cherry'} Tree!`);
+                });
+              }}
+              onWaterOrchardTree={(treeId) => {
+                void runAction(async () => {
+                  const res = await apiClient.waterOrchardTree(profile.id, treeId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  showToast('Watered perennial orchard tree!');
+                });
+              }}
+              onHarvestOrchardTree={(treeId) => {
+                void runAction(async () => {
+                  const res = await apiClient.harvestOrchardTree(profile.id, treeId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  const label = ITEM_DEFS[res.fruitItemKey]?.name ?? 'Fruit';
+                  pushFloatingReward(`+${res.quantity} ${label}`, 'bucks', 48, 42);
+                  pushFloatingReward(`+${res.xpGained} XP`, 'xp', 56, 48);
+                  showToast(`Harvested ${res.quantity}× ${label} (+${res.xpGained} XP)!`);
+                });
+              }}
             />
           )}
 

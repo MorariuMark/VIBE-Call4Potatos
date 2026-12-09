@@ -1,7 +1,15 @@
 import { CROP_CONFIGS } from './economy.js';
-import type { AnimalPenKind, BuildingKind, CropId, QuarryStatusSnapshot, ToolKind } from './types.js';
+import type {
+  AnimalPenKind,
+  BuildingKind,
+  CropId,
+  OrchardTreeKind,
+  OrchardTreeStatus,
+  QuarryStatusSnapshot,
+  ToolKind,
+} from './types.js';
 
-export type { AnimalPenKind, BuildingKind, ToolKind };
+export type { AnimalPenKind, BuildingKind, OrchardTreeKind, ToolKind };
 
 export interface BuildingDef {
   kind: BuildingKind;
@@ -595,6 +603,71 @@ export function getCanRainBarrelMultiplier(tier: number): number {
   return tier === 2 ? 1.15 : tier >= 3 ? 1.3 : 1;
 }
 
+export const ORCHARD_MAX_TREES = 6;
+
+export interface OrchardTreeDef {
+  kind: OrchardTreeKind;
+  name: string;
+  emoji: string;
+  unlockLevel: number;
+  requiresZone: 'west_orchard';
+  plantCostBucks: number;
+  plantCostWood: number;
+  waterCost: number;
+  growthSeconds: number;
+  yieldQty: number;
+  fruitItemKey: string;
+  xpPerHarvest: number;
+}
+
+export const ORCHARD_TREE_DEFS: Record<OrchardTreeKind, OrchardTreeDef> = {
+  apple: {
+    kind: 'apple',
+    name: 'Apple Tree',
+    emoji: '🍎',
+    unlockLevel: 6,
+    requiresZone: 'west_orchard',
+    plantCostBucks: 220,
+    plantCostWood: 12,
+    waterCost: 2.0,
+    growthSeconds: 3600,
+    yieldQty: 3,
+    fruitItemKey: 'fruit:apple',
+    xpPerHarvest: 48,
+  },
+  cherry: {
+    kind: 'cherry',
+    name: 'Cherry Tree',
+    emoji: '🍒',
+    unlockLevel: 9,
+    requiresZone: 'west_orchard',
+    plantCostBucks: 380,
+    plantCostWood: 20,
+    waterCost: 3.0,
+    growthSeconds: 7200,
+    yieldQty: 3,
+    fruitItemKey: 'fruit:cherry',
+    xpPerHarvest: 85,
+  },
+};
+
+export function evaluateOrchardTreeState(
+  rawStatus: string,
+  readyAtMs: number | null,
+  nowMs: number,
+): { status: OrchardTreeStatus; remainingSeconds: number } {
+  if (rawStatus === 'ready') {
+    return { status: 'ready', remainingSeconds: 0 };
+  }
+  if (rawStatus === 'growing' && readyAtMs !== null) {
+    if (nowMs >= readyAtMs) {
+      return { status: 'ready', remainingSeconds: 0 };
+    }
+    return { status: 'growing', remainingSeconds: Math.ceil((readyAtMs - nowMs) / 1000) };
+  }
+  return { status: 'dry', remainingSeconds: 0 };
+}
+
 export function getRecursiveEmbeddedWater(
   itemKey: string,
   visited: Set<string> = new Set(),
@@ -610,6 +683,13 @@ export function getRecursiveEmbeddedWater(
     const cropId = itemKey.slice(5) as CropId;
     const crop = CROP_CONFIGS[cropId];
     return crop ? round4(crop.waterCost / crop.maxYield) : 0;
+  }
+
+  const orchard = (Object.values(ORCHARD_TREE_DEFS) as OrchardTreeDef[]).find(
+    (o) => o.fruitItemKey === itemKey,
+  );
+  if (orchard) {
+    return round4(orchard.waterCost / orchard.yieldQty);
   }
 
   const pen = (Object.values(ANIMAL_PEN_DEFS) as AnimalPenDef[]).find(

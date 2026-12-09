@@ -9,7 +9,8 @@ import type {
 export const FARM_ZONES: Record<ZoneId, ZoneDefinition> = {
   starter_yard: {
     id: 'starter_yard',
-    label: 'Plot Zone 1 (Starter)',
+    label: 'Starter Homestead',
+    specialty: 'Core Crops & Rain Barrel',
     unlockedByDefault: true,
     unlockLevel: 1,
     unlockBucks: 0,
@@ -21,7 +22,8 @@ export const FARM_ZONES: Record<ZoneId, ZoneDefinition> = {
   },
   south_meadow: {
     id: 'south_meadow',
-    label: 'Plot Zone 2',
+    label: 'South Meadow',
+    specialty: 'Expanded Field Plots & Livestock Feed',
     unlockedByDefault: false,
     unlockLevel: 2,
     unlockBucks: 200,
@@ -34,6 +36,7 @@ export const FARM_ZONES: Record<ZoneId, ZoneDefinition> = {
   pasture_clearing: {
     id: 'pasture_clearing',
     label: 'Pasture Clearing',
+    specialty: 'Livestock Pastures & Grazing',
     unlockedByDefault: false,
     unlockLevel: 3,
     unlockBucks: 350,
@@ -45,7 +48,8 @@ export const FARM_ZONES: Record<ZoneId, ZoneDefinition> = {
   },
   west_orchard: {
     id: 'west_orchard',
-    label: 'Plot Zone 3',
+    label: 'West Orchard Terrace',
+    specialty: 'Perennial Apple & Cherry Fruit Trees',
     unlockedByDefault: false,
     unlockLevel: 6,
     unlockBucks: 800,

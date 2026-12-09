@@ -72,6 +72,9 @@ describe('API input hardening (P0.3)', () => {
         // Forge tool upgrade
         { label: 'forge upgrade missing toolKind', method: 'POST', url: `/api/profiles/${profileId}/forge/upgrade-tool`, payload: {} },
         { label: 'forge upgrade bad toolKind', method: 'POST', url: `/api/profiles/${profileId}/forge/upgrade-tool`, payload: { toolKind: 'laser' } },
+        // Orchard plant
+        { label: 'orchard plant missing treeKind', method: 'POST', url: `/api/profiles/${profileId}/orchard/plant`, payload: {} },
+        { label: 'orchard plant invalid treeKind', method: 'POST', url: `/api/profiles/${profileId}/orchard/plant`, payload: { treeKind: 'palm' } },
       ];
 
       for (const c of invalidCases) {

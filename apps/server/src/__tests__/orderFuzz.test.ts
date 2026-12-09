@@ -3,11 +3,13 @@ import {
   BUILDING_DEFS,
   CROP_CONFIGS,
   ITEM_DEFS,
+  ORCHARD_TREE_DEFS,
   PREMIUM_ORDER_MAX_GOLD_PER_WATER,
   RECIPE_DEFS,
   type AnimalPenKind,
   type BuildingKind,
   type CropId,
+  type OrchardTreeKind,
 } from '@valleyyield/shared';
 import { describe, expect, it } from 'vitest';
 import { openSqliteDatabase } from '../db/sqlite.js';
@@ -32,11 +34,12 @@ describe('Order & Boat full-graph fuzz invariants and Hot Streak (S3.8)', () => 
         const repo = new FarmRepository(db, runtime);
         const profile = repo.createProfile(`Fuzz_${seed}`, t0);
 
-        const level = ((seed - 1) % 10) + 1;
+        const level = ((seed - 1) % 30) + 1;
         repo.devPatchProfile(profile.id, { level, barnRepaired: level >= 3 }, t0);
 
         const builtPens = new Set<AnimalPenKind>();
         const builtBuildings = new Set<BuildingKind>();
+        const plantedOrchards = new Set<OrchardTreeKind>();
 
         // Pick a pseudo-random subset of unlocked pens & buildings per seed
         for (const penKind of ALL_PEN_KINDS) {
@@ -62,6 +65,17 @@ describe('Order & Boat full-graph fuzz invariants and Hot Streak (S3.8)', () => 
           }
         }
 
+        for (const oKind of ['apple', 'cherry'] as OrchardTreeKind[]) {
+          const def = ORCHARD_TREE_DEFS[oKind];
+          if (level >= def.unlockLevel && runtime.randomInt(0, 2) === 1) {
+            plantedOrchards.add(oKind);
+            db.prepare(
+              `INSERT INTO orchard_trees (id, profile_id, slot_index, tree_kind, status, planted_at_ms)
+               VALUES (?, ?, ?, ?, 'dry', ?)`,
+            ).run(`t_${seed}_${oKind}`, profile.id, oKind === 'apple' ? 0 : 1, oKind, t0);
+          }
+        }
+
         // Force fresh order & boat generation with the built subset active
         db.prepare('DELETE FROM truck_orders WHERE profile_id = ?').run(profile.id);
         db.prepare('DELETE FROM boat_contracts WHERE profile_id = ?').run(profile.id);
@@ -80,6 +94,12 @@ describe('Order & Boat full-graph fuzz invariants and Hot Streak (S3.8)', () => 
             expect(penKind).toBeDefined();
             expect(builtPens.has(penKind!)).toBe(true);
             expect(ANIMAL_PEN_DEFS[penKind!].unlockLevel).toBeLessThanOrEqual(level);
+            return;
+          }
+          if (itemKey.startsWith('fruit:')) {
+            const oKind = itemKey === 'fruit:apple' ? 'apple' : 'cherry';
+            expect(plantedOrchards.has(oKind)).toBe(true);
+            expect(ORCHARD_TREE_DEFS[oKind].unlockLevel).toBeLessThanOrEqual(level);
             return;
           }
           if (itemKey.startsWith('crafted:')) {

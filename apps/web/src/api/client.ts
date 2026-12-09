@@ -10,8 +10,11 @@ import type {
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
   MineQuarryResponse,
+  OrchardTreeKind,
+  PlantOrchardResponse,
   PlotBatchAction,
   PlotBatchResponse,
+  HarvestOrchardResponse,
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
@@ -259,6 +262,19 @@ export const apiClient = {
     request<UpgradeToolResponse>(`/api/profiles/${id}/forge/upgrade-tool`, {
       method: 'POST',
       body: JSON.stringify({ toolKind }),
+    }),
+  plantOrchardTree: (id: string, treeKind: OrchardTreeKind) =>
+    request<PlantOrchardResponse>(`/api/profiles/${id}/orchard/plant`, {
+      method: 'POST',
+      body: JSON.stringify({ treeKind }),
+    }),
+  waterOrchardTree: (id: string, treeId: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/orchard/${treeId}/water`, {
+      method: 'POST',
+    }),
+  harvestOrchardTree: (id: string, treeId: string) =>
+    request<HarvestOrchardResponse>(`/api/profiles/${id}/orchard/${treeId}/harvest`, {
+      method: 'POST',
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

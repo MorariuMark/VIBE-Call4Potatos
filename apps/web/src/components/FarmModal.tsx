@@ -2,20 +2,28 @@ import {
   BARN_REPAIR_CONFIG,
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
+  FARM_ZONES,
+  ITEM_DEFS,
+  ORCHARD_MAX_TREES,
+  ORCHARD_TREE_DEFS,
   SHED_UPGRADE_TIERS,
   SPRINKLER_CONFIG,
+  evaluateOrchardTreeState,
   getDirtPlotCostBucks,
   getMaxSeedConversionBatches,
   type CropId,
+  type OrchardTreeKind,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+export type FarmModalTab = 'shop' | 'shed' | 'barn' | 'orchard';
 
 interface FarmModalProps {
   profile: ProfileSnapshot;
-  activeTab: 'shop' | 'shed' | 'barn';
+  activeTab: FarmModalTab;
   busy: boolean;
-  onChangeTab: (tab: 'shop' | 'shed' | 'barn') => void;
+  onChangeTab: (tab: FarmModalTab) => void;
   onClose: () => void;
   onBuySeeds: (cropId: CropId, qty: number) => void;
   onSellCrop: (cropId: CropId, qty: number, currency: 'bucks' | 'gold') => void;
@@ -24,6 +32,9 @@ interface FarmModalProps {
   onRepairBarn: () => void;
   onBuyPlot: () => void;
   onBuySprinkler: (initialWater: number) => void;
+  onPlantOrchardTree?: (kind: OrchardTreeKind) => void;
+  onWaterOrchardTree?: (treeId: string) => void;
+  onHarvestOrchardTree?: (treeId: string) => void;
 }
 
 export function FarmModal({
@@ -39,8 +50,19 @@ export function FarmModal({
   onRepairBarn,
   onBuyPlot,
   onBuySprinkler,
+  onPlantOrchardTree,
+  onWaterOrchardTree,
+  onHarvestOrchardTree,
 }: FarmModalProps) {
   const [sprinklerPrefill, setSprinklerPrefill] = useState('0');
+  const [clockDeltaMs, setClockDeltaMs] = useState(0);
+  useEffect(() => {
+    setClockDeltaMs(0);
+    const id = window.setInterval(() => setClockDeltaMs((d) => d + 1000), 1000);
+    return () => window.clearInterval(id);
+  }, [profile.serverTimeMs]);
+  const effectiveNowMs = profile.serverTimeMs + clockDeltaMs;
+  const orchardUnlocked = profile.unlockedZones.includes('west_orchard');
   const parsedPrefill = Math.max(0, Number(sprinklerPrefill) || 0);
   const crops = Object.values(CROP_CONFIGS);
   const nextPlotCost = getDirtPlotCostBucks(profile.plots.length);
@@ -72,14 +94,14 @@ export function FarmModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           <button
             type="button"
             data-testid="farm-tab-shop"
             onClick={() => onChangeTab('shop')}
             className={`zone-chip pixel-font py-1.5 font-bold ${activeTab === 'shop' ? 'active' : ''}`}
           >
-            🌱 Seed Shop
+            🌱 Shop
           </button>
           <button
             type="button"
@@ -96,6 +118,14 @@ export function FarmModal({
             className={`zone-chip pixel-font py-1.5 font-bold ${activeTab === 'barn' ? 'active' : ''}`}
           >
             🏚 Barn {profile.barnRepaired ? '✓' : '🔒'}
+          </button>
+          <button
+            type="button"
+            data-testid="farm-tab-orchard"
+            onClick={() => onChangeTab('orchard')}
+            className={`zone-chip pixel-font py-1.5 font-bold ${activeTab === 'orchard' ? 'active' : ''}`}
+          >
+            🍎 Orchard ({profile.orchardTrees.length}/{ORCHARD_MAX_TREES})
           </button>
         </div>
 
@@ -365,6 +395,130 @@ export function FarmModal({
                     🔨 Repair Barn ({BARN_REPAIR_CONFIG.costBucks} B + {BARN_REPAIR_CONFIG.costWood} Wood)
                   </button>
                 </>
+              )}
+            </div>
+          )}
+          {activeTab === 'orchard' && (
+            <div className="flex flex-col gap-2.5">
+              <div className="bg-[#faebd0] border border-[#b57a42] rounded p-2.5">
+                <div className="pixel-font text-[10.5px] font-bold">
+                  🍎 {FARM_ZONES.west_orchard.label} — {FARM_ZONES.west_orchard.specialty}
+                </div>
+                <div className="text-[11px] text-[#5e3414] mt-0.5">
+                  Plant perennial Apple &amp; Cherry trees once — water them to bear harvestable fruit forever!
+                </div>
+                {!orchardUnlocked && (
+                  <div className="mt-1.5 text-[11px] font-bold text-[#8c1d18]">
+                    🔒 Locked: Click the West Orchard Terrace south of your yard to unlock (Lv{' '}
+                    {FARM_ZONES.west_orchard.unlockLevel}, {FARM_ZONES.west_orchard.unlockBucks} B,{' '}
+                    {FARM_ZONES.west_orchard.unlockWood} Wood).
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(['apple', 'cherry'] as OrchardTreeKind[]).map((kind) => {
+                  const def = ORCHARD_TREE_DEFS[kind];
+                  const canPlant =
+                    orchardUnlocked &&
+                    profile.level >= def.unlockLevel &&
+                    profile.orchardTrees.length < ORCHARD_MAX_TREES &&
+                    profile.farmBucks >= def.plantCostBucks &&
+                    profile.wood >= def.plantCostWood;
+                  return (
+                    <div
+                      key={kind}
+                      className="bg-[#faebd0] border border-[#b57a42] rounded p-2.5 flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <div className="pixel-font text-[10.5px] font-bold">
+                          {def.emoji} {def.name} (+{def.yieldQty}{' '}
+                          {ITEM_DEFS[def.fruitItemKey]?.name ?? 'Fruit'})
+                        </div>
+                        <div className="text-[10.5px] text-[#5e3414] mt-0.5">
+                          Lv {def.unlockLevel}+ • 💧 {def.waterCost.toFixed(1)} W •{' '}
+                          {Math.round(def.growthSeconds / 3600)}h regrow • +{def.xpPerHarvest} XP
+                        </div>
+                        <div className="text-[10.5px] font-bold mt-1">
+                          💵 {def.plantCostBucks} B • 🪵 {def.plantCostWood} Wood
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`plant-orchard-${kind}`}
+                        disabled={busy || !canPlant}
+                        onClick={() => onPlantOrchardTree?.(kind)}
+                        className="zone-chip active pixel-font w-full py-1.5 text-[10px] font-bold disabled:opacity-40"
+                      >
+                        🌱 Plant {def.name}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {profile.orchardTrees.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="pixel-font text-[10px] font-bold text-[#5e3414]">
+                    PLANTED ORCHARD TREES ({profile.orchardTrees.length}/{ORCHARD_MAX_TREES})
+                  </div>
+                  {profile.orchardTrees.map((tree) => {
+                    const def = ORCHARD_TREE_DEFS[tree.kind];
+                    const live = evaluateOrchardTreeState(tree.status, tree.readyAtMs, effectiveNowMs);
+                    const minsLeft = Math.ceil(live.remainingSeconds / 60);
+                    return (
+                      <div
+                        key={tree.id}
+                        data-testid={`orchard-tree-card-${tree.id}`}
+                        className={`rounded border p-2 flex items-center justify-between gap-2 ${
+                          live.status === 'ready'
+                            ? 'bg-[#e3f5d5] border-[#4b8a2e]'
+                            : 'bg-[#faebd0] border-[#b57a42]'
+                        }`}
+                      >
+                        <div>
+                          <div className="pixel-font text-[10.5px] font-bold">
+                            {def.emoji} {def.name} #{tree.slotIndex + 1}
+                          </div>
+                          <div className="text-[10.5px] text-[#5e3414]">
+                            {live.status === 'dry'
+                              ? `Needs ${def.waterCost.toFixed(1)} W to grow +${def.yieldQty} fruit`
+                              : live.status === 'growing'
+                                ? `Growing (~${minsLeft}m left)`
+                                : `Ready to harvest (+${def.yieldQty} ${ITEM_DEFS[def.fruitItemKey]?.name})!`}
+                          </div>
+                        </div>
+                        {live.status === 'dry' && (
+                          <button
+                            type="button"
+                            data-testid={`water-orchard-${tree.id}`}
+                            disabled={busy || profile.water < def.waterCost}
+                            onClick={() => onWaterOrchardTree?.(tree.id)}
+                            className="zone-chip active pixel-font px-2.5 py-1 text-[10px] font-bold disabled:opacity-40 shrink-0"
+                          >
+                            💧 Water
+                          </button>
+                        )}
+                        {live.status === 'ready' && (
+                          <button
+                            type="button"
+                            data-testid={`harvest-orchard-${tree.id}`}
+                            disabled={busy}
+                            onClick={() => onHarvestOrchardTree?.(tree.id)}
+                            className="zone-chip active pixel-font px-2.5 py-1 text-[10px] font-bold shrink-0"
+                          >
+                            ✓ Harvest
+                          </button>
+                        )}
+                        {live.status === 'growing' && (
+                          <span className="pixel-font text-[9.5px] px-2 py-0.5 rounded bg-[#fde68a] text-[#78350f] font-bold shrink-0">
+                            ⏳ {minsLeft}m
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
