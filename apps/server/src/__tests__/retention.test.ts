@@ -205,3 +205,53 @@ describe('Retention S7.3 Mystery Crates', () => {
     }
   });
 });
+
+describe('Retention S7.4 Farmer Cosmetics & Custom Farm Sign', () => {
+  it('enforces unlock gating and persists equipped hat, shirt, and sanitized farm sign', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const created = (await app.inject({
+        method: 'POST',
+        url: '/api/profiles',
+        payload: { name: 'StyleFarmer' },
+      })).json() as { profile: { id: string } };
+      const pid = created.profile.id;
+
+      // Locked Lv3 hat rejected at Lv1 with 403
+      const lockedRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/cosmetics/equip`,
+        payload: { hatId: 'hat_cobalt' },
+      });
+      expect(lockedRes.statusCode).toBe(403);
+
+      // Promote to Lv3 so shirt_sage + hat_cobalt unlock
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { level: 3 },
+      });
+
+      const equipRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/cosmetics/equip`,
+        payload: {
+          hatId: 'hat_cobalt',
+          shirtId: 'shirt_sage',
+          farmSignText: '  Maple Ridge Acres  ',
+        },
+      });
+      expect(equipRes.statusCode).toBe(200);
+      const equipJson = equipRes.json() as {
+        profile: {
+          cosmetics: { equippedHatId: string; equippedShirtId: string; farmSignText: string };
+        };
+      };
+      expect(equipJson.profile.cosmetics.equippedHatId).toBe('hat_cobalt');
+      expect(equipJson.profile.cosmetics.equippedShirtId).toBe('shirt_sage');
+      expect(equipJson.profile.cosmetics.farmSignText).toBe('Maple Ridge Acres');
+    } finally {
+      await app.close();
+    }
+  });
+});

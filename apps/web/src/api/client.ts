@@ -34,6 +34,8 @@ import type {
   StartMinigameResponse,
   ToolKind,
   UpdateAutoFarmRequest,
+  UpdateCosmeticsRequest,
+  UpdateCosmeticsResponse,
   UpgradeToolResponse,
   ZoneId,
 } from '@valleyyield/shared';
@@ -359,6 +361,11 @@ export const apiClient = {
   openMysteryCrate: (id: string) =>
     request<OpenCrateResponse>(`/api/profiles/${id}/crates/open`, {
       method: 'POST',
+    }),
+  updateCosmetics: (id: string, body: UpdateCosmeticsRequest) =>
+    request<UpdateCosmeticsResponse>(`/api/profiles/${id}/cosmetics/equip`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

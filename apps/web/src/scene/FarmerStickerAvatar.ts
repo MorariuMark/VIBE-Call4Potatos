@@ -13,11 +13,26 @@ export type FarmerActionKind =
 
 type FarmerPose = 'walk' | 'workUp' | 'workDown' | 'cheer';
 
+export interface FarmerPalette {
+  hatPrimaryHex: string;
+  hatBandHex: string;
+  shirtHex: string;
+  overallHex: string;
+}
+
+const DEFAULT_FARMER_PALETTE: FarmerPalette = {
+  hatPrimaryHex: '#f7d254',
+  hatBandHex: '#d92b24',
+  shirtHex: '#63c5f2',
+  overallHex: '#3b6ca8',
+};
+
 function buildFarmerSvgMarkup(
   strideNorm: number,
   bobPx: number,
   blink: boolean,
   pose: FarmerPose = 'walk',
+  palette: FarmerPalette = DEFAULT_FARMER_PALETTE,
 ): string {
   let frontLegRot = strideNorm * 26;
   let backLegRot = -strideNorm * 26;
@@ -84,24 +99,24 @@ function buildFarmerSvgMarkup(
 
       <g transform="translate(103, 198) rotate(${backLegRotStr}) translate(-103, -198)">
         <path d="M 103 198 Q 98 228 97 254" fill="none" stroke="#121010" stroke-width="6.5" stroke-linecap="round"/>
-        <rect x="90" y="232" width="14" height="10" rx="3" fill="#3b6ca8" stroke="#121010" stroke-width="3.2"/>
+        <rect x="90" y="232" width="14" height="10" rx="3" fill="${palette.overallHex}" stroke="#121010" stroke-width="3.2"/>
         <path d="M 90 242 L 105 242 L 107 253 Q 116 253 117 260 L 89 260 Q 88 251 90 242 Z" fill="#7a421d" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
         <path d="M 89 257 L 117 257" stroke="#3d1e0a" stroke-width="2.6" stroke-linecap="round"/>
       </g>
 
       <g transform="translate(135, 198) rotate(${frontLegRotStr}) translate(-135, -198)">
         <path d="M 134 198 Q 138 228 138 254" fill="none" stroke="#121010" stroke-width="6.5" stroke-linecap="round"/>
-        <rect x="131" y="232" width="14" height="10" rx="3" fill="#3b6ca8" stroke="#121010" stroke-width="3.2"/>
+        <rect x="131" y="232" width="14" height="10" rx="3" fill="${palette.overallHex}" stroke="#121010" stroke-width="3.2"/>
         <path d="M 131 242 L 146 242 L 148 253 Q 157 253 158 260 L 130 260 Q 129 251 131 242 Z" fill="#8f4f24" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
         <path d="M 130 257 L 158 257" stroke="#3d1e0a" stroke-width="2.6" stroke-linecap="round"/>
       </g>
 
       <g transform="translate(0, ${(-effectiveBob * 3.5).toFixed(1)})">
-        <path d="M 92 135 Q 118 140 144 135 L 150 198 Q 118 205 88 198 Z" fill="#63c5f2" stroke="#121010" stroke-width="5.5" stroke-linejoin="round"/>
-        <path d="M 98 153 L 139 153 L 141 169 L 148 169 L 150 198 Q 118 205 88 198 L 90 169 L 97 169 Z" fill="#3b6ca8" stroke="#121010" stroke-width="4.5" stroke-linejoin="round"/>
-        <path d="M 98 136 L 106 137 L 106 155 L 98 155 Z" fill="#3b6ca8" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
-        <path d="M 130 137 L 138 136 L 138 155 L 130 155 Z" fill="#3b6ca8" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
-        <path d="M 102 162 L 135 162 L 134 176 Q 118 180 103 176 Z" fill="#325d91" stroke="#121010" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M 92 135 Q 118 140 144 135 L 150 198 Q 118 205 88 198 Z" fill="${palette.shirtHex}" stroke="#121010" stroke-width="5.5" stroke-linejoin="round"/>
+        <path d="M 98 153 L 139 153 L 141 169 L 148 169 L 150 198 Q 118 205 88 198 L 90 169 L 97 169 Z" fill="${palette.overallHex}" stroke="#121010" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M 98 136 L 106 137 L 106 155 L 98 155 Z" fill="${palette.overallHex}" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M 130 137 L 138 136 L 138 155 L 130 155 Z" fill="${palette.overallHex}" stroke="#121010" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M 102 162 L 135 162 L 134 176 Q 118 180 103 176 Z" fill="${palette.overallHex}" stroke="#121010" stroke-width="3" stroke-linejoin="round"/>
         <line x1="118.5" y1="184" x2="118.5" y2="200" stroke="#234166" stroke-width="2.6" stroke-linecap="round"/>
         <circle cx="102" cy="153" r="3.4" fill="#ffd54f" stroke="#121010" stroke-width="2.2"/>
         <circle cx="134" cy="153" r="3.4" fill="#ffd54f" stroke="#121010" stroke-width="2.2"/>
@@ -127,10 +142,10 @@ function buildFarmerSvgMarkup(
           <line x1="147" y1="98" x2="175" y2="91" stroke="#f7cf46" stroke-width="2.4" stroke-linecap="round"/>
           <ellipse cx="176" cy="90.5" rx="4.5" ry="2.2" transform="rotate(-14 176 90.5)" fill="#ffe47a" stroke="#121010" stroke-width="2"/>
         </g>
-        <path d="M 55 64 Q 118 46 181 64 Q 173 73 118 67 Q 63 73 55 64 Z" fill="#f5ca45" stroke="#121010" stroke-width="4.6" stroke-linejoin="round"/>
-        <path d="M 81 60 L 89 33 Q 118 26 147 33 L 155 60 Q 118 53 81 60 Z" fill="#f7d254" stroke="#121010" stroke-width="4.6" stroke-linejoin="round"/>
+        <path d="M 55 64 Q 118 46 181 64 Q 173 73 118 67 Q 63 73 55 64 Z" fill="${palette.hatPrimaryHex}" stroke="#121010" stroke-width="4.6" stroke-linejoin="round"/>
+        <path d="M 81 60 L 89 33 Q 118 26 147 33 L 155 60 Q 118 53 81 60 Z" fill="${palette.hatPrimaryHex}" stroke="#121010" stroke-width="4.6" stroke-linejoin="round"/>
         <path d="M 96 41 L 103 40 M 114 37 L 122 37 M 133 40 L 140 41 M 104 47 L 111 47 M 125 47 L 132 47" stroke="#c78b22" stroke-width="2.3" stroke-linecap="round"/>
-        <path d="M 83 54 Q 118 47 153 54 L 155 60 Q 118 53 81 60 Z" fill="#d92b24" stroke="#121010" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M 83 54 Q 118 47 153 54 L 155 60 Q 118 53 81 60 Z" fill="${palette.hatBandHex}" stroke="#121010" stroke-width="3.2" stroke-linejoin="round"/>
       </g>
 
       <g transform="translate(142, 144) rotate(${frontArmRotStr}) translate(-142, -144)">
@@ -169,6 +184,8 @@ export class FarmerStickerAvatar {
   private hop = 0;
   private facingSign = 1;
   private lastFrameIdx = -1;
+  private paletteKey = '';
+  private palette: FarmerPalette = { ...DEFAULT_FARMER_PALETTE };
   private disposed = false;
 
   private mode: 'patrol' | 'rushing' | 'acting' | 'returning' = 'patrol';
@@ -235,6 +252,19 @@ export class FarmerStickerAvatar {
       true,
     );
 
+    this.loadFrames(this.palette);
+  }
+
+  setPalette(palette: FarmerPalette): void {
+    const key = `${palette.hatPrimaryHex}|${palette.hatBandHex}|${palette.shirtHex}|${palette.overallHex}`;
+    if (key === this.paletteKey) return;
+    this.palette = { ...palette };
+    this.loadFrames(this.palette);
+  }
+
+  private loadFrames(palette: FarmerPalette): void {
+    this.paletteKey = `${palette.hatPrimaryHex}|${palette.hatBandHex}|${palette.shirtHex}|${palette.overallHex}`;
+    this.lastFrameIdx = -1;
     const specs: Array<{ stride: number; bob: number; blink: boolean; pose?: FarmerPose }> = [
       { stride: 0.0, bob: 0.0, blink: false },
       { stride: 0.9, bob: 0.85, blink: false },
@@ -247,7 +277,13 @@ export class FarmerStickerAvatar {
     ];
 
     specs.forEach((spec, idx) => {
-      const svgStr = buildFarmerSvgMarkup(spec.stride, spec.bob, spec.blink, spec.pose ?? 'walk');
+      const svgStr = buildFarmerSvgMarkup(
+        spec.stride,
+        spec.bob,
+        spec.blink,
+        spec.pose ?? 'walk',
+        palette,
+      );
       const img = new Image();
       img.onload = () => {
         if (this.disposed) return;

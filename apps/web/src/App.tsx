@@ -252,6 +252,12 @@ export function App() {
     mgr.setOrchardTreesState(snap.orchardTrees);
     mgr.setVisitorsState(snap.visitors);
 
+    const eqHat = snap.cosmetics.hats.find((h) => h.id === snap.cosmetics.equippedHatId);
+    const eqShirt = snap.cosmetics.shirts.find((s) => s.id === snap.cosmetics.equippedShirtId);
+    if (eqHat && eqShirt) {
+      mgr.setFarmerCosmetics(eqHat.primaryHex, eqHat.secondaryHex, eqShirt.primaryHex, eqShirt.secondaryHex);
+    }
+
     const activeOrder = snap.truckOrders.find((o) => o.status === 'loading');
     let truckRatio = 0;
     if (activeOrder) {
@@ -2158,6 +2164,18 @@ export function App() {
                   showToast(err instanceof Error ? err.message : 'Could not open Mystery Crate');
                   return null;
                 }
+              }}
+              onUpdateCosmetics={async (body) => {
+                await runAction(async () => {
+                  const res = await apiClient.updateCosmetics(profile.id, body);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(
+                    body.farmSignText !== undefined
+                      ? `Updated farm sign: "${res.profile.cosmetics.farmSignText}"`
+                      : 'Updated farmer outfit!',
+                  );
+                });
               }}
             />
           )}

@@ -820,6 +820,15 @@ export class ValleySceneManager {
     this.farmer.releaseAction(onlyIfTargetId);
   }
 
+  setFarmerCosmetics(
+    hatPrimaryHex: string,
+    hatBandHex: string,
+    shirtHex: string,
+    overallHex: string,
+  ): void {
+    this.farmer.setPalette({ hatPrimaryHex, hatBandHex, shirtHex, overallHex });
+  }
+
   syncPlacements(placements: PlacementRecord[], unlockedZones: ZoneId[]): void {
     this.unlockedZones = unlockedZones;
     this.world.setUnlockedZones(unlockedZones);

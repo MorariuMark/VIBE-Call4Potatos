@@ -1,6 +1,8 @@
 import type {
   AnimalPenSnapshot,
   BuildingSnapshot,
+  FarmerCosmeticDef,
+  FarmerCosmeticsSnapshot,
   HarvestWheelSegmentDef,
   HarvestWheelSnapshot,
   MysteryCrateDropDef,
@@ -18,6 +20,10 @@ export const HARVEST_WHEEL_MAX_AD_SPINS_PER_DAY = 3;
 export const HARVEST_WHEEL_MAX_WATER_EV = 0.48; // 60% of 0.80 Tier-1 water cap
 export const MYSTERY_CRATE_COST_BUCKS = 120;
 export const MYSTERY_CRATE_PITY_THRESHOLD = 15;
+export const FARM_SIGN_MAX_LENGTH = 24;
+export const DEFAULT_FARM_SIGN_TEXT = 'Valley Homestead';
+export const DEFAULT_HAT_ID = 'hat_straw';
+export const DEFAULT_SHIRT_ID = 'shirt_blue';
 
 export const HARVEST_WHEEL_SEGMENTS: readonly HarvestWheelSegmentDef[] = [
   {
@@ -320,5 +326,146 @@ export function evaluateMysteryCrateStatus(pityCounter: number): MysteryCrateSna
     pityCounter: Math.max(0, Math.floor(pityCounter)),
     pityThreshold: MYSTERY_CRATE_PITY_THRESHOLD,
     drops: MYSTERY_CRATE_DROPS.map((d) => ({ ...d })),
+  };
+}
+
+export const FARMER_HAT_COSMETICS: readonly FarmerCosmeticDef[] = [
+  {
+    id: 'hat_straw',
+    slot: 'hat',
+    label: 'Classic Straw Hat',
+    primaryHex: '#f7d254',
+    secondaryHex: '#d92b24',
+    unlockHint: 'Starter Gear',
+    starter: true,
+  },
+  {
+    id: 'hat_cobalt',
+    slot: 'hat',
+    label: 'Skyline Gardener',
+    primaryHex: '#38bdf8',
+    secondaryHex: '#1e3a8a',
+    unlockHint: 'Reach Farm Level 3',
+    requiredLevel: 3,
+  },
+  {
+    id: 'hat_emerald',
+    slot: 'hat',
+    label: 'Emerald Sun Hat',
+    primaryHex: '#22c55e',
+    secondaryHex: '#14532d',
+    unlockHint: 'Mystery Crate (Rare)',
+    cosmeticKey: 'cosmetic_emerald_hat',
+  },
+  {
+    id: 'hat_crimson',
+    slot: 'hat',
+    label: 'Crimson Barn Cap',
+    primaryHex: '#ef4444',
+    secondaryHex: '#7f1d1d',
+    unlockHint: 'Mystery Crate (Epic)',
+    cosmeticKey: 'cosmetic_crimson_hat',
+  },
+  {
+    id: 'hat_royal',
+    slot: 'hat',
+    label: 'Royal Harvest Crown',
+    primaryHex: '#a855f7',
+    secondaryHex: '#facc15',
+    unlockHint: '7-Day Login Streak',
+    cosmeticKey: 'cosmetic_royal_hat',
+  },
+  {
+    id: 'hat_master_straw',
+    slot: 'hat',
+    label: 'Golden Straw Hat',
+    primaryHex: '#fde047',
+    secondaryHex: '#b45309',
+    unlockHint: 'Master Planter Achievement',
+    cosmeticKey: 'cosmetic_straw_hat',
+  },
+];
+
+export const FARMER_SHIRT_COSMETICS: readonly FarmerCosmeticDef[] = [
+  {
+    id: 'shirt_blue',
+    slot: 'shirt',
+    label: 'Classic Overalls',
+    primaryHex: '#63c5f2',
+    secondaryHex: '#3b6ca8',
+    unlockHint: 'Starter Gear',
+    starter: true,
+  },
+  {
+    id: 'shirt_sage',
+    slot: 'shirt',
+    label: 'Sage Meadow Shirt',
+    primaryHex: '#86efac',
+    secondaryHex: '#166534',
+    unlockHint: 'Reach Farm Level 2',
+    requiredLevel: 2,
+  },
+  {
+    id: 'shirt_amber',
+    slot: 'shirt',
+    label: 'Amber Harvest Coat',
+    primaryHex: '#fdba74',
+    secondaryHex: '#9a3412',
+    unlockHint: 'Harvest Legend Achievement',
+    cosmeticKey: 'cosmetic_amber_shirt',
+  },
+  {
+    id: 'shirt_gold',
+    slot: 'shirt',
+    label: 'Golden Valley Overall',
+    primaryHex: '#fde047',
+    secondaryHex: '#ca8a04',
+    unlockHint: 'Level 10 Achievement',
+    cosmeticKey: 'cosmetic_gold_overall',
+  },
+];
+
+export function sanitizeFarmSign(raw: string): string {
+  const cleaned = raw.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return DEFAULT_FARM_SIGN_TEXT;
+  return cleaned.slice(0, FARM_SIGN_MAX_LENGTH);
+}
+
+export function isCosmeticUnlocked(
+  def: FarmerCosmeticDef,
+  unlockedCosmeticIds: readonly string[],
+  level: number,
+): boolean {
+  if (def.starter) return true;
+  if (def.requiredLevel !== undefined && level >= def.requiredLevel) return true;
+  if (def.cosmeticKey && unlockedCosmeticIds.includes(def.cosmeticKey)) return true;
+  return unlockedCosmeticIds.includes(def.id);
+}
+
+export function evaluateFarmerCosmeticsSnapshot(
+  equippedHatId: string,
+  equippedShirtId: string,
+  farmSignText: string,
+  unlockedCosmeticIds: readonly string[],
+  level: number,
+): FarmerCosmeticsSnapshot {
+  const hats = FARMER_HAT_COSMETICS.map((def) => ({
+    ...def,
+    unlocked: isCosmeticUnlocked(def, unlockedCosmeticIds, level),
+  }));
+  const shirts = FARMER_SHIRT_COSMETICS.map((def) => ({
+    ...def,
+    unlocked: isCosmeticUnlocked(def, unlockedCosmeticIds, level),
+  }));
+
+  const validHat = hats.find((h) => h.id === equippedHatId && h.unlocked);
+  const validShirt = shirts.find((s) => s.id === equippedShirtId && s.unlocked);
+
+  return {
+    equippedHatId: validHat ? validHat.id : DEFAULT_HAT_ID,
+    equippedShirtId: validShirt ? validShirt.id : DEFAULT_SHIRT_ID,
+    farmSignText: sanitizeFarmSign(farmSignText),
+    hats,
+    shirts,
   };
 }

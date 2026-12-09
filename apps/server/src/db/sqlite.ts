@@ -431,6 +431,15 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   if (!profileCols.has('crate_pity_counter')) {
     db.exec('ALTER TABLE profiles ADD COLUMN crate_pity_counter INTEGER NOT NULL DEFAULT 0;');
   }
+  if (!profileCols.has('equipped_hat_id')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN equipped_hat_id TEXT NOT NULL DEFAULT 'hat_straw';");
+  }
+  if (!profileCols.has('equipped_shirt_id')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN equipped_shirt_id TEXT NOT NULL DEFAULT 'shirt_blue';");
+  }
+  if (!profileCols.has('farm_sign_text')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN farm_sign_text TEXT NOT NULL DEFAULT 'Valley Homestead';");
+  }
 
   const mgCols = new Set(
     (db.prepare('PRAGMA table_info(minigame_rounds)').all() as Array<{ name: string }>).map(

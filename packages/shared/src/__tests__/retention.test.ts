@@ -8,9 +8,11 @@ import {
   MYSTERY_CRATE_PITY_THRESHOLD,
   calculateWheelWaterEv,
   computeOfflineSummary,
+  evaluateFarmerCosmeticsSnapshot,
   evaluateHarvestWheelStatus,
   pickCrateDrop,
   pickWheelSegment,
+  sanitizeFarmSign,
 } from '../index.js';
 
 describe('Retention S7.1 Offline Summary math', () => {
@@ -146,5 +148,30 @@ describe('Retention S7.3 Mystery Crates math', () => {
     const pity = pickCrateDrop(0, MYSTERY_CRATE_PITY_THRESHOLD - 1);
     expect(pity.pityTriggered).toBe(true);
     expect(['rare', 'epic']).toContain(pity.drop.rarity);
+  });
+});
+
+describe('Retention S7.4 Farmer Cosmetics & Farm Sign', () => {
+  it('sanitizes farm sign length/whitespace and resolves unlocked cosmetics', () => {
+    expect(sanitizeFarmSign('   ')).toBe('Valley Homestead');
+    expect(sanitizeFarmSign('  Sunny\n  Acres Farm Steadship Extra  ')).toBe(
+      'Sunny Acres Farm Steadsh',
+    );
+
+    const lv1 = evaluateFarmerCosmeticsSnapshot('hat_cobalt', 'shirt_sage', 'My Farm', [], 1);
+    expect(lv1.equippedHatId).toBe('hat_straw');
+    expect(lv1.equippedShirtId).toBe('shirt_blue');
+    expect(lv1.farmSignText).toBe('My Farm');
+
+    const lv3 = evaluateFarmerCosmeticsSnapshot(
+      'hat_cobalt',
+      'shirt_sage',
+      'Clover Ridge',
+      ['cosmetic_emerald_hat'],
+      3,
+    );
+    expect(lv3.equippedHatId).toBe('hat_cobalt');
+    expect(lv3.equippedShirtId).toBe('shirt_sage');
+    expect(lv3.hats.find((h) => h.id === 'hat_emerald')?.unlocked).toBe(true);
   });
 });

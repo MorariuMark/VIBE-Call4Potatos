@@ -402,6 +402,7 @@ export interface ProfileSnapshot {
   offlineSummary: OfflineSummarySnapshot | null;
   harvestWheel: HarvestWheelSnapshot;
   mysteryCrate: MysteryCrateSnapshot;
+  cosmetics: FarmerCosmeticsSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -799,4 +800,40 @@ export interface OpenCrateResponse {
   drop: MysteryCrateDropDef;
   pityTriggered: boolean;
   rewardLabel: string;
+}
+
+export type FarmerCosmeticSlot = 'hat' | 'shirt';
+
+export interface FarmerCosmeticDef {
+  id: string;
+  slot: FarmerCosmeticSlot;
+  label: string;
+  primaryHex: string;
+  secondaryHex: string;
+  unlockHint: string;
+  starter?: boolean;
+  requiredLevel?: number;
+  cosmeticKey?: string;
+}
+
+export interface FarmerCosmeticItemSnapshot extends FarmerCosmeticDef {
+  unlocked: boolean;
+}
+
+export interface FarmerCosmeticsSnapshot {
+  equippedHatId: string;
+  equippedShirtId: string;
+  farmSignText: string;
+  hats: FarmerCosmeticItemSnapshot[];
+  shirts: FarmerCosmeticItemSnapshot[];
+}
+
+export interface UpdateCosmeticsRequest {
+  hatId?: string;
+  shirtId?: string;
+  farmSignText?: string;
+}
+
+export interface UpdateCosmeticsResponse {
+  profile: ProfileSnapshot;
 }

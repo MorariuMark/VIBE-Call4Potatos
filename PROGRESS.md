@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S7.4
+## Next Task: S7.5
 
 ## Current Status
 - **Active Phase:** Sprint 7 — Retention & Cozy Meta
@@ -89,7 +89,7 @@
 - [x] S7.1 Offline summary modal ("While you were away")
 - [x] S7.2 Harvest Wheel (4h free + 3 ad spins/day, EV <= 60%)
 - [x] S7.3 Mystery crates (Bucks only, visible odds, 15-crate pity)
-- [ ] S7.4 Farmer cosmetics (hat/shirt palettes, custom farm sign)
+- [x] S7.4 Farmer cosmetics (hat/shirt palettes, custom farm sign)
 - [ ] S7.5 Sprint 7 Bug Bash (`sprint-7-complete`)
 
 ### Sprint 8 — Monetization & Payout Rails (Stubs)

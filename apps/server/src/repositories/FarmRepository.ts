@@ -86,7 +86,11 @@ import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
-import { loadHarvestWheelSnapshot, loadMysteryCrateSnapshot } from './RetentionRepository.js';
+import {
+  loadFarmerCosmeticsSnapshot,
+  loadHarvestWheelSnapshot,
+  loadMysteryCrateSnapshot,
+} from './RetentionRepository.js';
 import {
   loadBeautyXpBonusPct,
   loadRoadsideStandSnapshot,
@@ -413,6 +417,7 @@ export class FarmRepository {
       ),
       harvestWheel: loadHarvestWheelSnapshot(this.db, profileId, nowMs),
       mysteryCrate: loadMysteryCrateSnapshot(this.db, profileId),
+      cosmetics: loadFarmerCosmeticsSnapshot(this.db, profileId, level),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings,

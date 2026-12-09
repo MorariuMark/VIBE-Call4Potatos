@@ -479,6 +479,30 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return retentionRepo.openMysteryCrate(id);
   });
 
+  app.post('/api/profiles/:id/cosmetics/equip', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as {
+      hatId?: unknown;
+      shirtId?: unknown;
+      farmSignText?: unknown;
+    };
+    const hatId =
+      body.hatId === undefined ? undefined : assertNonEmptyString(body.hatId, 'hatId', 64);
+    const shirtId =
+      body.shirtId === undefined ? undefined : assertNonEmptyString(body.shirtId, 'shirtId', 64);
+    let farmSignText: string | undefined;
+    if (body.farmSignText !== undefined) {
+      if (typeof body.farmSignText !== 'string') {
+        throw new DomainError(400, 'INVALID_FARM_SIGN', 'farmSignText must be a string');
+      }
+      farmSignText = body.farmSignText;
+    }
+    if (hatId === undefined && shirtId === undefined && farmSignText === undefined) {
+      throw new DomainError(400, 'EMPTY_COSMETICS_UPDATE', 'Provide hatId, shirtId, or farmSignText');
+    }
+    return retentionRepo.updateCosmetics(id, { hatId, shirtId, farmSignText });
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

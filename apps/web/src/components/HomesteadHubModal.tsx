@@ -1,5 +1,6 @@
 import {
   CROP_CONFIGS,
+  FARM_SIGN_MAX_LENGTH,
   MAX_GOLD_PER_WATER,
   getCropAverageMetrics,
   type CrateRarity,
@@ -10,8 +11,9 @@ import {
   type QuestProgressSnapshot,
   type SpinWheelResponse,
   type StartAdResponse,
+  type UpdateCosmeticsRequest,
 } from '@valleyyield/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StubAdOverlay } from './StubAdOverlay';
 
 interface HomesteadHubModalProps {
@@ -23,9 +25,10 @@ interface HomesteadHubModalProps {
   onStartWheelAd: () => Promise<StartAdResponse | null>;
   onSpinWheel: (mode: HarvestWheelSpinMode, adToken?: string) => Promise<SpinWheelResponse | null>;
   onOpenMysteryCrate: () => Promise<OpenCrateResponse | null>;
+  onUpdateCosmetics: (body: UpdateCosmeticsRequest) => Promise<void>;
 }
 
-type HubTab = 'daily' | 'wheel' | 'crates' | 'achievements' | 'almanac' | 'stats';
+type HubTab = 'daily' | 'wheel' | 'crates' | 'wardrobe' | 'achievements' | 'almanac' | 'stats';
 
 const RARITY_BADGE: Record<CrateRarity, string> = {
   common: 'bg-[#e7e5e4] text-[#44403c] border-[#a8a29e]',
@@ -53,6 +56,7 @@ export function HomesteadHubModal({
   onStartWheelAd,
   onSpinWheel,
   onOpenMysteryCrate,
+  onUpdateCosmetics,
 }: HomesteadHubModalProps) {
   const [tab, setTab] = useState<HubTab>('daily');
   const [achFilter, setAchFilter] = useState<AchFilter>('all');
@@ -60,6 +64,11 @@ export function HomesteadHubModal({
   const [wheelRewardText, setWheelRewardText] = useState<string | null>(null);
   const [pendingWheelAd, setPendingWheelAd] = useState<StartAdResponse | null>(null);
   const [crateDropText, setCrateDropText] = useState<string | null>(null);
+  const [farmSignDraft, setFarmSignDraft] = useState(profile.cosmetics.farmSignText);
+
+  useEffect(() => {
+    setFarmSignDraft(profile.cosmetics.farmSignText);
+  }, [profile.cosmetics.farmSignText]);
 
   const { dailyStreak, daily, achievements, stats, unlockedCosmetics } = profile.quests;
   const readyDailyCount = daily.filter((q) => q.completed && !q.claimed).length;
@@ -157,6 +166,16 @@ export function HomesteadHubModal({
             }`}
           >
             📦 Crates
+          </button>
+          <button
+            type="button"
+            data-testid="homestead-tab-wardrobe"
+            onClick={() => setTab('wardrobe')}
+            className={`zone-chip pixel-font py-1.5 px-2 text-[9.5px] font-bold ${
+              tab === 'wardrobe' ? 'active' : ''
+            }`}
+          >
+            🧢 Wardrobe
           </button>
           <button
             type="button"
@@ -621,6 +640,138 @@ export function HomesteadHubModal({
                       </span>
                     </div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'wardrobe' && (
+            <div data-testid="homestead-wardrobe-panel" className="flex flex-col gap-3">
+              <div className="bg-[#f7e7cb] border border-[#b9834c] rounded p-3 flex flex-col gap-2">
+                <div className="pixel-font text-[10.5px] font-bold text-[#4a2610]">
+                  🪧 CUSTOM FARM NAME SIGN
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    data-testid="farm-sign-input"
+                    value={farmSignDraft}
+                    maxLength={FARM_SIGN_MAX_LENGTH}
+                    onChange={(e) => setFarmSignDraft(e.target.value)}
+                    placeholder="Valley Homestead"
+                    className="flex-1 bg-[#fffaf0] border border-[#b9834c] rounded px-2.5 py-1.5 text-xs font-semibold text-[#3d210f]"
+                  />
+                  <button
+                    type="button"
+                    data-testid="save-farm-sign-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      void onUpdateCosmetics({ farmSignText: farmSignDraft });
+                    }}
+                    className="pixel-font px-3 py-1.5 rounded text-[10px] font-bold bg-[#2a7b4f] hover:bg-[#359460] border border-[#184d31] text-white shrink-0"
+                  >
+                    Save Sign
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-[#f9ecd5] border border-[#c79963] rounded p-2.5">
+                <div className="pixel-font text-[9.5px] font-bold text-[#5d2f14] mb-1.5">
+                  🎩 FARMER HATS
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10.5px]">
+                  {profile.cosmetics.hats.map((hat) => {
+                    const equipped = profile.cosmetics.equippedHatId === hat.id;
+                    return (
+                      <div
+                        key={hat.id}
+                        className="flex items-center justify-between gap-2 bg-[#fff7e8] border border-[#d6b180] rounded px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-4 h-4 rounded-full shrink-0 border-2"
+                            style={{
+                              backgroundColor: hat.primaryHex,
+                              borderColor: hat.secondaryHex,
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold truncate">{hat.label}</div>
+                            <div className="text-[9.5px] text-[#7a4b25] truncate">
+                              {hat.unlockHint}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`equip-hat-${hat.id}`}
+                          disabled={busy || !hat.unlocked || equipped}
+                          onClick={() => {
+                            void onUpdateCosmetics({ hatId: hat.id });
+                          }}
+                          className={`pixel-font px-2 py-1 rounded text-[9px] font-bold border shrink-0 ${
+                            equipped
+                              ? 'bg-[#2a7b4f] border-[#184d31] text-white'
+                              : hat.unlocked
+                                ? 'bg-[#d97706] hover:bg-[#b45309] border-[#92400e] text-white'
+                                : 'bg-[#e7d8c3] border-[#bda382] text-[#785e42] cursor-not-allowed'
+                          }`}
+                        >
+                          {equipped ? 'Equipped' : hat.unlocked ? 'Equip' : 'Locked'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-[#f9ecd5] border border-[#c79963] rounded p-2.5">
+                <div className="pixel-font text-[9.5px] font-bold text-[#5d2f14] mb-1.5">
+                  👕 SHIRTS &amp; OVERALLS
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10.5px]">
+                  {profile.cosmetics.shirts.map((shirt) => {
+                    const equipped = profile.cosmetics.equippedShirtId === shirt.id;
+                    return (
+                      <div
+                        key={shirt.id}
+                        className="flex items-center justify-between gap-2 bg-[#fff7e8] border border-[#d6b180] rounded px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-4 h-4 rounded shrink-0 border-2"
+                            style={{
+                              backgroundColor: shirt.primaryHex,
+                              borderColor: shirt.secondaryHex,
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold truncate">{shirt.label}</div>
+                            <div className="text-[9.5px] text-[#7a4b25] truncate">
+                              {shirt.unlockHint}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`equip-shirt-${shirt.id}`}
+                          disabled={busy || !shirt.unlocked || equipped}
+                          onClick={() => {
+                            void onUpdateCosmetics({ shirtId: shirt.id });
+                          }}
+                          className={`pixel-font px-2 py-1 rounded text-[9px] font-bold border shrink-0 ${
+                            equipped
+                              ? 'bg-[#2a7b4f] border-[#184d31] text-white'
+                              : shirt.unlocked
+                                ? 'bg-[#d97706] hover:bg-[#b45309] border-[#92400e] text-white'
+                                : 'bg-[#e7d8c3] border-[#bda382] text-[#785e42] cursor-not-allowed'
+                          }`}
+                        >
+                          {equipped ? 'Equipped' : shirt.unlocked ? 'Equip' : 'Locked'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

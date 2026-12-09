@@ -181,6 +181,13 @@ export function TopBar({
               </span>
             </div>
             <div
+              data-testid="hud-farm-sign"
+              title={`Homestead Sign: ${profile.cosmetics.farmSignText}`}
+              className="pixel-font text-[8px] text-[#5d3015] truncate max-w-[144px]"
+            >
+              🪧 {profile.cosmetics.farmSignText}
+            </div>
+            <div
               data-testid="hud-xp-bar"
               title={
                 profile.nextLevelXp !== null

@@ -89,6 +89,9 @@ describe('API input hardening (P0.3)', () => {
         { label: 'wheel spin missing mode', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: {} },
         { label: 'wheel spin invalid mode', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: { mode: 'unlimited' } },
         { label: 'wheel spin ad missing token', method: 'POST', url: `/api/profiles/${profileId}/wheel/spin`, payload: { mode: 'ad' } },
+        { label: 'cosmetics equip empty body', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: {} },
+        { label: 'cosmetics equip unknown hat', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: { hatId: 'hat_ufo' } },
+        { label: 'cosmetics equip unknown shirt', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: { shirtId: 'shirt_ufo' } },
       ];
 
       for (const c of invalidCases) {

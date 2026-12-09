@@ -1,14 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  DEFAULT_FARM_SIGN_TEXT,
+  DEFAULT_HAT_ID,
+  DEFAULT_SHIRT_ID,
+  FARMER_HAT_COSMETICS,
+  FARMER_SHIRT_COSMETICS,
   HARVEST_WHEEL_MAX_AD_SPINS_PER_DAY,
   MYSTERY_CRATE_COST_BUCKS,
   RAINSTORM_MAX_STACK_SECONDS,
   RAINSTORM_SPEED_MULTIPLIER,
+  evaluateFarmerCosmeticsSnapshot,
   evaluateHarvestWheelStatus,
   evaluateMysteryCrateStatus,
   getUtcDayBoundsMs,
+  isCosmeticUnlocked,
   pickCrateDrop,
   pickWheelSegment,
+  sanitizeFarmSign,
+  type FarmerCosmeticsSnapshot,
   type HarvestWheelSegmentDef,
   type HarvestWheelSnapshot,
   type HarvestWheelSpinMode,
@@ -16,6 +25,7 @@ import {
   type MysteryCrateSnapshot,
   type OpenCrateResponse,
   type SpinWheelResponse,
+  type UpdateCosmeticsRequest,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
@@ -61,6 +71,32 @@ export function loadMysteryCrateSnapshot(
     .prepare('SELECT crate_pity_counter FROM profiles WHERE id = ?')
     .get(profileId) as { crate_pity_counter?: number } | undefined;
   return evaluateMysteryCrateStatus(Number(row?.crate_pity_counter ?? 0));
+}
+
+export function loadFarmerCosmeticsSnapshot(
+  db: DatabaseSync,
+  profileId: string,
+  level: number,
+): FarmerCosmeticsSnapshot {
+  const row = db
+    .prepare(
+      'SELECT equipped_hat_id, equipped_shirt_id, farm_sign_text FROM profiles WHERE id = ?',
+    )
+    .get(profileId) as
+    | { equipped_hat_id?: string; equipped_shirt_id?: string; farm_sign_text?: string }
+    | undefined;
+  const unlockedRows = db
+    .prepare('SELECT cosmetic_id FROM unlocked_cosmetics WHERE profile_id = ?')
+    .all(profileId) as Array<{ cosmetic_id: string }>;
+  const unlockedIds = unlockedRows.map((r) => String(r.cosmetic_id));
+
+  return evaluateFarmerCosmeticsSnapshot(
+    row?.equipped_hat_id ? String(row.equipped_hat_id) : DEFAULT_HAT_ID,
+    row?.equipped_shirt_id ? String(row.equipped_shirt_id) : DEFAULT_SHIRT_ID,
+    row?.farm_sign_text ? String(row.farm_sign_text) : DEFAULT_FARM_SIGN_TEXT,
+    unlockedIds,
+    level,
+  );
 }
 
 function grantRainstormSecondsInTx(
@@ -369,5 +405,80 @@ export class RetentionRepository {
       pityTriggered,
       rewardLabel,
     };
+  }
+
+  updateCosmetics(
+    profileId: string,
+    patch: UpdateCosmeticsRequest,
+    nowMs = this.runtime.now(),
+  ) {
+    runImmediateTransaction(this.db, () => {
+      const profile = this.db
+        .prepare(
+          'SELECT id, level, equipped_hat_id, equipped_shirt_id, farm_sign_text FROM profiles WHERE id = ?',
+        )
+        .get(profileId) as
+        | {
+            id?: string;
+            level?: number;
+            equipped_hat_id?: string;
+            equipped_shirt_id?: string;
+            farm_sign_text?: string;
+          }
+        | undefined;
+      if (!profile) {
+        throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+      }
+
+      const level = Number(profile.level ?? 1);
+      const unlockedRows = this.db
+        .prepare('SELECT cosmetic_id FROM unlocked_cosmetics WHERE profile_id = ?')
+        .all(profileId) as Array<{ cosmetic_id: string }>;
+      const unlockedIds = unlockedRows.map((r) => String(r.cosmetic_id));
+
+      let nextHatId = profile.equipped_hat_id ? String(profile.equipped_hat_id) : DEFAULT_HAT_ID;
+      let nextShirtId = profile.equipped_shirt_id
+        ? String(profile.equipped_shirt_id)
+        : DEFAULT_SHIRT_ID;
+      let nextSignText = profile.farm_sign_text
+        ? String(profile.farm_sign_text)
+        : DEFAULT_FARM_SIGN_TEXT;
+
+      if (patch.hatId !== undefined) {
+        const hatDef = FARMER_HAT_COSMETICS.find((h) => h.id === patch.hatId);
+        if (!hatDef) {
+          throw new DomainError(400, 'INVALID_HAT', `Unknown hat cosmetic: ${patch.hatId}`);
+        }
+        if (!isCosmeticUnlocked(hatDef, unlockedIds, level)) {
+          throw new DomainError(403, 'COSMETIC_LOCKED', `${hatDef.label}: ${hatDef.unlockHint}`);
+        }
+        nextHatId = hatDef.id;
+      }
+
+      if (patch.shirtId !== undefined) {
+        const shirtDef = FARMER_SHIRT_COSMETICS.find((s) => s.id === patch.shirtId);
+        if (!shirtDef) {
+          throw new DomainError(400, 'INVALID_SHIRT', `Unknown shirt cosmetic: ${patch.shirtId}`);
+        }
+        if (!isCosmeticUnlocked(shirtDef, unlockedIds, level)) {
+          throw new DomainError(403, 'COSMETIC_LOCKED', `${shirtDef.label}: ${shirtDef.unlockHint}`);
+        }
+        nextShirtId = shirtDef.id;
+      }
+
+      if (patch.farmSignText !== undefined) {
+        nextSignText = sanitizeFarmSign(patch.farmSignText);
+      }
+
+      this.db
+        .prepare(
+          `UPDATE profiles
+           SET equipped_hat_id = ?, equipped_shirt_id = ?, farm_sign_text = ?, updated_at_ms = ?
+           WHERE id = ?`,
+        )
+        .run(nextHatId, nextShirtId, nextSignText, nowMs, profileId);
+    });
+
+    return { profile: this.farmRepo.getProfileSnapshot(profileId, nowMs) };
   }
 }
