@@ -2,8 +2,10 @@ import {
   CROP_CONFIGS,
   MAX_GOLD_PER_WATER,
   getCropAverageMetrics,
+  type CrateRarity,
   type CropId,
   type HarvestWheelSpinMode,
+  type OpenCrateResponse,
   type ProfileSnapshot,
   type QuestProgressSnapshot,
   type SpinWheelResponse,
@@ -20,9 +22,17 @@ interface HomesteadHubModalProps {
   onClaimQuest: (quest: QuestProgressSnapshot) => void;
   onStartWheelAd: () => Promise<StartAdResponse | null>;
   onSpinWheel: (mode: HarvestWheelSpinMode, adToken?: string) => Promise<SpinWheelResponse | null>;
+  onOpenMysteryCrate: () => Promise<OpenCrateResponse | null>;
 }
 
-type HubTab = 'daily' | 'wheel' | 'achievements' | 'almanac' | 'stats';
+type HubTab = 'daily' | 'wheel' | 'crates' | 'achievements' | 'almanac' | 'stats';
+
+const RARITY_BADGE: Record<CrateRarity, string> = {
+  common: 'bg-[#e7e5e4] text-[#44403c] border-[#a8a29e]',
+  uncommon: 'bg-[#dcfce7] text-[#166534] border-[#4ade80]',
+  rare: 'bg-[#dbeafe] text-[#1d4ed8] border-[#60a5fa]',
+  epic: 'bg-[#fae8ff] text-[#86198f] border-[#e879f9]',
+};
 type AchFilter = 'all' | 'ready' | 'claimed';
 
 function formatGrowthTime(seconds: number): string {
@@ -42,12 +52,14 @@ export function HomesteadHubModal({
   onClaimQuest,
   onStartWheelAd,
   onSpinWheel,
+  onOpenMysteryCrate,
 }: HomesteadHubModalProps) {
   const [tab, setTab] = useState<HubTab>('daily');
   const [achFilter, setAchFilter] = useState<AchFilter>('all');
   const [wheelAngleDeg, setWheelAngleDeg] = useState(0);
   const [wheelRewardText, setWheelRewardText] = useState<string | null>(null);
   const [pendingWheelAd, setPendingWheelAd] = useState<StartAdResponse | null>(null);
+  const [crateDropText, setCrateDropText] = useState<string | null>(null);
 
   const { dailyStreak, daily, achievements, stats, unlockedCosmetics } = profile.quests;
   const readyDailyCount = daily.filter((q) => q.completed && !q.claimed).length;
@@ -135,6 +147,16 @@ export function HomesteadHubModal({
             }`}
           >
             🎡 Wheel {harvestWheel.freeReady ? '●' : ''}
+          </button>
+          <button
+            type="button"
+            data-testid="homestead-tab-crates"
+            onClick={() => setTab('crates')}
+            className={`zone-chip pixel-font py-1.5 px-2 text-[9.5px] font-bold ${
+              tab === 'crates' ? 'active' : ''
+            }`}
+          >
+            📦 Crates
           </button>
           <button
             type="button"
@@ -514,6 +536,89 @@ export function HomesteadHubModal({
                         <span className="truncate font-semibold">{seg.label}</span>
                       </span>
                       <span className="font-mono font-bold text-[#5a2f15]">{seg.weight}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'crates' && (
+            <div data-testid="homestead-crates-panel" className="flex flex-col gap-3">
+              <div className="bg-[#f7e7cb] border border-[#b9834c] rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex-1 flex flex-col gap-1">
+                  <div className="pixel-font text-[11px] font-bold text-[#4a2610]">
+                    📦 HOMESTEAD MYSTERY CRATE ({profile.mysteryCrate.costBucks} B)
+                  </div>
+                  <div className="text-[11px] text-[#6b3a1b]">
+                    Farm Bucks only — 0 Gold minted. Rare/Epic guaranteed within{' '}
+                    {profile.mysteryCrate.pityThreshold} crates!
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span
+                      data-testid="crate-pity-counter"
+                      className="pixel-font text-[9.5px] px-2 py-0.5 rounded bg-[#fff4da] border border-[#c99b66] font-bold text-[#5a2f15]"
+                    >
+                      Pity: {profile.mysteryCrate.pityCounter} / {profile.mysteryCrate.pityThreshold}
+                    </span>
+                    <span className="text-[10.5px] text-[#6b3a1b]">
+                      Your Bucks: <b>{profile.farmBucks} B</b>
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="open-mystery-crate-btn"
+                  disabled={busy || profile.farmBucks < profile.mysteryCrate.costBucks}
+                  onClick={() => {
+                    void onOpenMysteryCrate().then((res) => {
+                      if (!res) return;
+                      const pityTag = res.pityTriggered ? ' (Pity Guarantee!)' : '';
+                      setCrateDropText(
+                        `[${res.drop.rarity.toUpperCase()}] ${res.rewardLabel}${pityTag}`,
+                      );
+                    });
+                  }}
+                  className={`pixel-font px-3.5 py-2 rounded text-[10px] font-bold border shrink-0 ${
+                    profile.farmBucks >= profile.mysteryCrate.costBucks
+                      ? 'bg-[#b45309] hover:bg-[#92400e] border-[#78350f] text-white'
+                      : 'bg-[#d6c2a5] border-[#a88b67] text-[#6b4f34] cursor-not-allowed'
+                  }`}
+                >
+                  🎁 Open Crate ({profile.mysteryCrate.costBucks}B)
+                </button>
+              </div>
+
+              {crateDropText && (
+                <div
+                  data-testid="crate-last-drop"
+                  className="pixel-font text-[10px] px-3 py-2 rounded bg-[#dcfce7] border border-[#16a34a] text-[#14532d] font-bold"
+                >
+                  ✨ Unboxed: {crateDropText}
+                </div>
+              )}
+
+              <div className="bg-[#f9ecd5] border border-[#c79963] rounded p-2.5">
+                <div className="pixel-font text-[9.5px] font-bold text-[#5d2f14] mb-1.5">
+                  VISIBLE DROP TABLE &amp; RARITIES
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10.5px]">
+                  {profile.mysteryCrate.drops.map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex items-center justify-between gap-2 bg-[#fff7e8] border border-[#d6b180] rounded px-2.5 py-1.5"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`pixel-font text-[8px] px-1.5 py-0.5 rounded border uppercase font-bold ${RARITY_BADGE[d.rarity]}`}
+                        >
+                          {d.rarity}
+                        </span>
+                        <span className="truncate font-semibold">{d.label}</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#5a2f15] shrink-0">
+                        {d.weight}%
+                      </span>
                     </div>
                   ))}
                 </div>

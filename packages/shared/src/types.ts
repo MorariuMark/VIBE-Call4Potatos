@@ -401,6 +401,7 @@ export interface ProfileSnapshot {
   worldEvent: WorldEventSnapshot | null;
   offlineSummary: OfflineSummarySnapshot | null;
   harvestWheel: HarvestWheelSnapshot;
+  mysteryCrate: MysteryCrateSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -768,5 +769,34 @@ export interface SpinWheelResponse {
   profile: ProfileSnapshot;
   mode: HarvestWheelSpinMode;
   segment: HarvestWheelSegmentDef;
+  rewardLabel: string;
+}
+
+export type CrateRarity = 'common' | 'uncommon' | 'rare' | 'epic';
+
+export type MysteryCrateRewardType = 'water' | 'bucks' | 'seed' | 'rainstorm' | 'cosmetic';
+
+export interface MysteryCrateDropDef {
+  id: string;
+  label: string;
+  rarity: CrateRarity;
+  weight: number;
+  rewardType: MysteryCrateRewardType;
+  amount: number;
+  cropId?: CropId;
+  cosmeticId?: string;
+}
+
+export interface MysteryCrateSnapshot {
+  costBucks: number;
+  pityCounter: number;
+  pityThreshold: number;
+  drops: MysteryCrateDropDef[];
+}
+
+export interface OpenCrateResponse {
+  profile: ProfileSnapshot;
+  drop: MysteryCrateDropDef;
+  pityTriggered: boolean;
   rewardLabel: string;
 }

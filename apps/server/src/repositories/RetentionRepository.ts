@@ -1,14 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   HARVEST_WHEEL_MAX_AD_SPINS_PER_DAY,
+  MYSTERY_CRATE_COST_BUCKS,
   RAINSTORM_MAX_STACK_SECONDS,
   RAINSTORM_SPEED_MULTIPLIER,
   evaluateHarvestWheelStatus,
+  evaluateMysteryCrateStatus,
   getUtcDayBoundsMs,
+  pickCrateDrop,
   pickWheelSegment,
   type HarvestWheelSegmentDef,
   type HarvestWheelSnapshot,
   type HarvestWheelSpinMode,
+  type MysteryCrateDropDef,
+  type MysteryCrateSnapshot,
+  type OpenCrateResponse,
   type SpinWheelResponse,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
@@ -45,6 +51,47 @@ export function loadHarvestWheelSnapshot(
       : null;
 
   return evaluateHarvestWheelStatus(lastFreeSpinAtMs, Number(adRow?.cnt ?? 0), nowMs);
+}
+
+export function loadMysteryCrateSnapshot(
+  db: DatabaseSync,
+  profileId: string,
+): MysteryCrateSnapshot {
+  const row = db
+    .prepare('SELECT crate_pity_counter FROM profiles WHERE id = ?')
+    .get(profileId) as { crate_pity_counter?: number } | undefined;
+  return evaluateMysteryCrateStatus(Number(row?.crate_pity_counter ?? 0));
+}
+
+function grantRainstormSecondsInTx(
+  db: DatabaseSync,
+  runtime: ServerRuntime,
+  profileId: string,
+  seconds: number,
+  nowMs: number,
+): void {
+  const activeTailRow = db
+    .prepare('SELECT MAX(end_ms) AS max_end FROM rainstorm_boosts WHERE profile_id = ? AND end_ms > ?')
+    .get(profileId, nowMs) as { max_end?: number | null } | undefined;
+  const activeEndMs =
+    activeTailRow?.max_end !== null && activeTailRow?.max_end !== undefined
+      ? Math.max(nowMs, Number(activeTailRow.max_end))
+      : nowMs;
+  const maxAllowedEndMs = nowMs + RAINSTORM_MAX_STACK_SECONDS * 1000;
+  const endMs = Math.min(maxAllowedEndMs, activeEndMs + seconds * 1000);
+  if (endMs > activeEndMs) {
+    db.prepare(
+      `INSERT INTO rainstorm_boosts (id, profile_id, start_ms, end_ms, multiplier, created_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      runtime.randomUUID(),
+      profileId,
+      activeEndMs,
+      endMs,
+      RAINSTORM_SPEED_MULTIPLIER,
+      nowMs,
+    );
+  }
 }
 
 /**
@@ -128,30 +175,7 @@ export class RetentionRepository {
           )
           .run(profileId, `seed:${picked.cropId}`, qty);
       } else if (picked.rewardType === 'rainstorm') {
-        const activeTailRow = this.db
-          .prepare('SELECT MAX(end_ms) AS max_end FROM rainstorm_boosts WHERE profile_id = ? AND end_ms > ?')
-          .get(profileId, nowMs) as { max_end?: number | null } | undefined;
-        const activeEndMs =
-          activeTailRow?.max_end !== null && activeTailRow?.max_end !== undefined
-            ? Math.max(nowMs, Number(activeTailRow.max_end))
-            : nowMs;
-        const maxAllowedEndMs = nowMs + RAINSTORM_MAX_STACK_SECONDS * 1000;
-        const endMs = Math.min(maxAllowedEndMs, activeEndMs + picked.amount * 1000);
-        if (endMs > activeEndMs) {
-          this.db
-            .prepare(
-              `INSERT INTO rainstorm_boosts (id, profile_id, start_ms, end_ms, multiplier, created_at_ms)
-               VALUES (?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
-              this.runtime.randomUUID(),
-              profileId,
-              activeEndMs,
-              endMs,
-              RAINSTORM_SPEED_MULTIPLIER,
-              nowMs,
-            );
-        }
+        grantRainstormSecondsInTx(this.db, this.runtime, profileId, picked.amount, nowMs);
       }
 
       this.db
@@ -202,6 +226,147 @@ export class RetentionRepository {
       profile: this.farmRepo.getProfileSnapshot(profileId, nowMs),
       mode,
       segment: picked,
+      rewardLabel,
+    };
+  }
+
+  openMysteryCrate(profileId: string, nowMs = this.runtime.now()): OpenCrateResponse {
+    let resolvedDrop: MysteryCrateDropDef | null = null;
+    let pityTriggered = false;
+    let rewardLabel = '';
+
+    runImmediateTransaction(this.db, () => {
+      const profile = this.db
+        .prepare('SELECT id, farm_bucks, crate_pity_counter FROM profiles WHERE id = ?')
+        .get(profileId) as
+        | { id?: string; farm_bucks?: number; crate_pity_counter?: number }
+        | undefined;
+      if (!profile) {
+        throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+      }
+
+      const bucks = Number(profile.farm_bucks ?? 0);
+      if (bucks < MYSTERY_CRATE_COST_BUCKS) {
+        throw new DomainError(
+          400,
+          'INSUFFICIENT_BUCKS',
+          `Need ${MYSTERY_CRATE_COST_BUCKS} Farm Bucks to open a Mystery Crate.`,
+        );
+      }
+
+      const currentPity = Number(profile.crate_pity_counter ?? 0);
+      const roll = this.runtime.randomInt(0, 100);
+      const rolled = pickCrateDrop(roll, currentPity);
+      resolvedDrop = rolled.drop;
+      pityTriggered = rolled.pityTriggered;
+      rewardLabel = resolvedDrop.label;
+
+      const isHighRarity = resolvedDrop.rarity === 'rare' || resolvedDrop.rarity === 'epic';
+      const nextPity = isHighRarity ? 0 : currentPity + 1;
+
+      this.db
+        .prepare(
+          `UPDATE profiles
+           SET farm_bucks = farm_bucks - ?, crate_pity_counter = ?, updated_at_ms = ?
+           WHERE id = ?`,
+        )
+        .run(MYSTERY_CRATE_COST_BUCKS, nextPity, nowMs, profileId);
+
+      let waterDelta = 0;
+      let bucksDelta = -MYSTERY_CRATE_COST_BUCKS;
+
+      if (resolvedDrop.rewardType === 'water') {
+        waterDelta = resolvedDrop.amount;
+        // Zero Free Fiat: crate water is unbacked free water only.
+        creditFreeWaterInTx(this.db, profileId, waterDelta, nowMs);
+      } else if (resolvedDrop.rewardType === 'bucks') {
+        const bonus = Math.round(resolvedDrop.amount);
+        bucksDelta += bonus;
+        this.db
+          .prepare('UPDATE profiles SET farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?')
+          .run(bonus, nowMs, profileId);
+      } else if (resolvedDrop.rewardType === 'seed' && resolvedDrop.cropId) {
+        const qty = Math.max(1, Math.round(resolvedDrop.amount));
+        this.db
+          .prepare(
+            `INSERT INTO inventory_items (profile_id, item_key, quantity) VALUES (?, ?, ?)
+             ON CONFLICT(profile_id, item_key) DO UPDATE SET quantity = inventory_items.quantity + excluded.quantity`,
+          )
+          .run(profileId, `seed:${resolvedDrop.cropId}`, qty);
+      } else if (resolvedDrop.rewardType === 'rainstorm') {
+        grantRainstormSecondsInTx(this.db, this.runtime, profileId, resolvedDrop.amount, nowMs);
+      } else if (resolvedDrop.rewardType === 'cosmetic' && resolvedDrop.cosmeticId) {
+        const alreadyOwned = this.db
+          .prepare('SELECT 1 FROM unlocked_cosmetics WHERE profile_id = ? AND cosmetic_id = ?')
+          .get(profileId, resolvedDrop.cosmeticId);
+        if (alreadyOwned) {
+          const dupBucks = 150;
+          bucksDelta += dupBucks;
+          rewardLabel = `${resolvedDrop.label} (Dup → +${dupBucks}B)`;
+          this.db
+            .prepare('UPDATE profiles SET farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?')
+            .run(dupBucks, nowMs, profileId);
+        } else {
+          this.db
+            .prepare(
+              `INSERT INTO unlocked_cosmetics (profile_id, cosmetic_id, unlocked_at_ms)
+               VALUES (?, ?, ?)
+               ON CONFLICT(profile_id, cosmetic_id) DO NOTHING`,
+            )
+            .run(profileId, resolvedDrop.cosmeticId, nowMs);
+        }
+      }
+
+      this.db
+        .prepare(
+          `INSERT INTO crate_openings (id, profile_id, drop_id, rarity, cost_bucks, reward_json, opened_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          resolvedDrop.id,
+          resolvedDrop.rarity,
+          MYSTERY_CRATE_COST_BUCKS,
+          JSON.stringify({
+            rewardType: resolvedDrop.rewardType,
+            amount: resolvedDrop.amount,
+            cropId: resolvedDrop.cropId ?? null,
+            cosmeticId: resolvedDrop.cosmeticId ?? null,
+            pityTriggered,
+          }),
+          nowMs,
+        );
+
+      this.db
+        .prepare(
+          `INSERT INTO ledger_events (
+            id, profile_id, event_type, water_delta, bucks_delta, gold_delta, wood_delta, metadata_json, created_at_ms
+          ) VALUES (?, ?, 'mystery_crate_open', ?, ?, 0, 0, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          waterDelta,
+          bucksDelta,
+          JSON.stringify({
+            dropId: resolvedDrop.id,
+            rarity: resolvedDrop.rarity,
+            pityTriggered,
+            nextPity,
+          }),
+          nowMs,
+        );
+    });
+
+    if (!resolvedDrop) {
+      throw new DomainError(500, 'CRATE_INTERNAL_ERROR', 'Mystery crate did not resolve a drop');
+    }
+
+    return {
+      profile: this.farmRepo.getProfileSnapshot(profileId, nowMs),
+      drop: resolvedDrop,
+      pityTriggered,
       rewardLabel,
     };
   }

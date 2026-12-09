@@ -4,9 +4,12 @@ import {
   HARVEST_WHEEL_MAX_AD_SPINS_PER_DAY,
   HARVEST_WHEEL_MAX_WATER_EV,
   HARVEST_WHEEL_SEGMENTS,
+  MYSTERY_CRATE_DROPS,
+  MYSTERY_CRATE_PITY_THRESHOLD,
   calculateWheelWaterEv,
   computeOfflineSummary,
   evaluateHarvestWheelStatus,
+  pickCrateDrop,
   pickWheelSegment,
 } from '../index.js';
 
@@ -126,5 +129,22 @@ describe('Retention S7.2 Harvest Wheel math', () => {
     );
     expect(readyAgain.freeReady).toBe(true);
     expect(readyAgain.adSpinsRemaining).toBe(0);
+  });
+});
+
+describe('Retention S7.3 Mystery Crates math', () => {
+  it('enforces weights sum to 100 and guarantees rare/epic on the 15th crate', () => {
+    const totalWeight = MYSTERY_CRATE_DROPS.reduce((sum, d) => sum + d.weight, 0);
+    expect(totalWeight).toBe(100);
+
+    // Roll 0 normally selects common wheat seeds
+    const normal = pickCrateDrop(0, 0);
+    expect(normal.pityTriggered).toBe(false);
+    expect(normal.drop.rarity).toBe('common');
+
+    // On crate 15 (pityCounter = 14), roll 0 is forced into rare/epic pool
+    const pity = pickCrateDrop(0, MYSTERY_CRATE_PITY_THRESHOLD - 1);
+    expect(pity.pityTriggered).toBe(true);
+    expect(['rare', 'epic']).toContain(pity.drop.rarity);
   });
 });

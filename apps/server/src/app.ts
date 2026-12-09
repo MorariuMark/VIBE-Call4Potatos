@@ -474,6 +474,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return retentionRepo.spinWheel(id, mode as HarvestWheelSpinMode, adToken, adProvider);
   });
 
+  app.post('/api/profiles/:id/crates/open', async (req) => {
+    const { id } = req.params as { id: string };
+    return retentionRepo.openMysteryCrate(id);
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

@@ -265,6 +265,20 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_wheel_spins_profile_mode
       ON wheel_spins(profile_id, spin_mode, spun_at_ms);
 
+    CREATE TABLE IF NOT EXISTS crate_openings (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      drop_id TEXT NOT NULL,
+      rarity TEXT NOT NULL,
+      cost_bucks INTEGER NOT NULL,
+      reward_json TEXT NOT NULL DEFAULT '{}',
+      opened_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_crate_openings_profile
+      ON crate_openings(profile_id, opened_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,
@@ -413,6 +427,9 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   if (!profileCols.has('last_seen_at_ms')) {
     db.exec('ALTER TABLE profiles ADD COLUMN last_seen_at_ms INTEGER;');
     db.exec('UPDATE profiles SET last_seen_at_ms = created_at_ms WHERE last_seen_at_ms IS NULL;');
+  }
+  if (!profileCols.has('crate_pity_counter')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN crate_pity_counter INTEGER NOT NULL DEFAULT 0;');
   }
 
   const mgCols = new Set(

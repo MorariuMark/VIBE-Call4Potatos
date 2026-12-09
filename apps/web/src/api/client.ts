@@ -21,6 +21,7 @@ import type {
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
   MineQuarryResponse,
+  OpenCrateResponse,
   OrchardTreeKind,
   PlantOrchardResponse,
   PlotBatchAction,
@@ -354,6 +355,10 @@ export const apiClient = {
     request<SpinWheelResponse>(`/api/profiles/${id}/wheel/spin`, {
       method: 'POST',
       body: JSON.stringify(adToken ? { mode, adToken } : { mode }),
+    }),
+  openMysteryCrate: (id: string) =>
+    request<OpenCrateResponse>(`/api/profiles/${id}/crates/open`, {
+      method: 'POST',
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

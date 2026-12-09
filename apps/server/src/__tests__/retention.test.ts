@@ -2,6 +2,8 @@ import {
   HARVEST_WHEEL_FREE_COOLDOWN_SECONDS,
   HARVEST_WHEEL_MAX_AD_SPINS_PER_DAY,
   HARVEST_WHEEL_MAX_WATER_EV,
+  MYSTERY_CRATE_COST_BUCKS,
+  MYSTERY_CRATE_PITY_THRESHOLD,
 } from '@valleyyield/shared';
 import { describe, expect, it } from 'vitest';
 import { buildServer } from '../app.js';
@@ -155,6 +157,49 @@ describe('Retention S7.2 Harvest Wheel', () => {
       expect(avgWaterPerSpin).toBeLessThanOrEqual(HARVEST_WHEEL_MAX_WATER_EV);
       expect(latest.backedWaterBalance).toBe(initialBacked);
       expect(latest.harvestGold).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('Retention S7.3 Mystery Crates', () => {
+  it('spends Farm Bucks only, forces rare/epic by 15th crate pity, and preserves Zero Free Fiat', () => {
+    const t0 = 1_700_000_000_000;
+    // Fixed sequence runtime guaranteeing roll 0 until pity triggers on #15
+    const runtime = createSeededRuntime(909, t0);
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const farmRepo = new FarmRepository(db, runtime);
+      const retentionRepo = new RetentionRepository(db, farmRepo, runtime);
+      const p0 = farmRepo.createProfile('CrateFarmer', t0);
+      const initialBacked = p0.backedWaterBalance;
+
+      // Drain Bucks below crate cost -> rejected cleanly
+      farmRepo.devPatchProfile(p0.id, { farmBucks: MYSTERY_CRATE_COST_BUCKS - 1 }, t0);
+      expect(() => retentionRepo.openMysteryCrate(p0.id, t0)).toThrow(DomainError);
+
+      // Fund enough Bucks for 15 crates + refunds
+      farmRepo.devPatchProfile(p0.id, { farmBucks: MYSTERY_CRATE_COST_BUCKS * 20 }, t0);
+      let sawPityTrigger = false;
+      let latest = p0;
+
+      for (let i = 0; i < MYSTERY_CRATE_PITY_THRESHOLD; i += 1) {
+        const res = retentionRepo.openMysteryCrate(p0.id, t0 + i * 1000);
+        latest = res.profile;
+        expect(res.profile.harvestGold).toBe(0);
+        expect(res.profile.goldMintedTotal).toBe(0);
+        expect(res.profile.backedWaterBalance).toBe(initialBacked);
+        if (res.pityTriggered || res.drop.rarity === 'rare' || res.drop.rarity === 'epic') {
+          expect(res.profile.mysteryCrate.pityCounter).toBe(0);
+          sawPityTrigger = true;
+          break;
+        }
+        expect(res.profile.mysteryCrate.pityCounter).toBe(i + 1);
+      }
+
+      expect(sawPityTrigger).toBe(true);
+      expect(latest.mysteryCrate.pityCounter).toBe(0);
     } finally {
       db.close();
     }

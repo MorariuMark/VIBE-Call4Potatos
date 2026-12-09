@@ -2141,6 +2141,24 @@ export function App() {
                   return null;
                 }
               }}
+              onOpenMysteryCrate={async () => {
+                try {
+                  const res = await apiClient.openMysteryCrate(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(
+                    res.rewardLabel,
+                    res.drop.rewardType === 'bucks' ? 'bucks' : 'water',
+                    52,
+                    36,
+                  );
+                  showToast(`Mystery Crate: ${res.rewardLabel}!`);
+                  return res;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Could not open Mystery Crate');
+                  return null;
+                }
+              }}
             />
           )}
 
