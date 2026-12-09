@@ -1,4 +1,4 @@
-import type { CameraPresetId, VisualFilterSettings } from '@valleyyield/shared';
+import type { CameraPresetId, TimeOfDay, VisualFilterSettings } from '@valleyyield/shared';
 import { getInitialVisualSettings } from '../scene/PostFxPipeline.js';
 
 export const UI_SETTINGS_STORAGE_KEY = 'valleyyield:ui_settings';
@@ -6,6 +6,17 @@ export const UI_SETTINGS_STORAGE_KEY = 'valleyyield:ui_settings';
 export interface UiSettings {
   filters: VisualFilterSettings;
   preset: CameraPresetId;
+  lockToDay: boolean;
+}
+
+/**
+ * Maps local wall-clock hour into ValleyYield's 3-phase ambient atmosphere (D4).
+ */
+export function getLocalClockTimeOfDay(date: Date = new Date()): TimeOfDay {
+  const hour = date.getHours();
+  if (hour >= 6 && hour < 18) return 'day';
+  if (hour >= 18 && hour < 21) return 'sunset';
+  return 'night';
 }
 
 const VALID_CAMERA_PRESETS: ReadonlySet<CameraPresetId> = new Set<CameraPresetId>([
@@ -27,12 +38,12 @@ export function isValidCameraPreset(val: unknown): val is CameraPresetId {
 }
 
 export function normalizeUiSettings(
-  raw: { filters?: Partial<VisualFilterSettings> | null; preset?: unknown } | null | undefined,
+  raw: { filters?: Partial<VisualFilterSettings> | null; preset?: unknown; lockToDay?: unknown } | null | undefined,
   viewportWidth: number,
 ): UiSettings {
   const defaults = getInitialVisualSettings(viewportWidth);
   if (!raw || typeof raw !== 'object') {
-    return { filters: defaults, preset: 'overview' };
+    return { filters: defaults, preset: 'overview', lockToDay: false };
   }
   const f = raw.filters && typeof raw.filters === 'object' ? raw.filters : {};
   const filters: VisualFilterSettings = {
@@ -46,6 +57,7 @@ export function normalizeUiSettings(
   return {
     filters,
     preset: isValidCameraPreset(raw.preset) ? raw.preset : 'overview',
+    lockToDay: typeof raw.lockToDay === 'boolean' ? raw.lockToDay : false,
   };
 }
 
@@ -55,20 +67,21 @@ export function loadUiSettings(
 ): UiSettings {
   const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
   if (!store) {
-    return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview' };
+    return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview', lockToDay: false };
   }
   try {
     const raw = store.getItem(UI_SETTINGS_STORAGE_KEY);
     if (!raw) {
-      return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview' };
+      return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview', lockToDay: false };
     }
     const parsed = JSON.parse(raw) as {
       filters?: Partial<VisualFilterSettings> | null;
       preset?: unknown;
+      lockToDay?: unknown;
     };
     return normalizeUiSettings(parsed, viewportWidth);
   } catch {
-    return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview' };
+    return { filters: getInitialVisualSettings(viewportWidth), preset: 'overview', lockToDay: false };
   }
 }
 

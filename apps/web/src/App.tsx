@@ -75,7 +75,7 @@ import {
   type LockedZoneClickInfo,
 } from './scene/ValleySceneManager.js';
 import { formatDomainError, type ToastActionKind } from './utils/errorMessages.js';
-import { loadUiSettings, saveUiSettings } from './utils/uiSettings.js';
+import { getLocalClockTimeOfDay, loadUiSettings, saveUiSettings } from './utils/uiSettings.js';
 
 interface ToastState {
   message: string;
@@ -136,7 +136,13 @@ export function App() {
     loadUiSettings(typeof window !== 'undefined' ? window.innerWidth : 1280),
   );
   const [activePreset, setActivePreset] = useState<CameraPresetId>(initialUi.preset);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
+  const [lockToDay, setLockToDay] = useState<boolean>(initialUi.lockToDay);
+  const lockToDayRef = useRef(lockToDay);
+  lockToDayRef.current = lockToDay;
+  const manualTimeOverrideRef = useRef(false);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() =>
+    initialUi.lockToDay ? 'day' : getLocalClockTimeOfDay(),
+  );
   const [rainstorm, setRainstorm] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
@@ -184,6 +190,16 @@ export function App() {
   useEffect(() => {
     audioRef.current?.setTimeOfDay(timeOfDay);
   }, [timeOfDay]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!lockToDayRef.current && !manualTimeOverrideRef.current) {
+        const realPhase = getLocalClockTimeOfDay();
+        setTimeOfDay((prev) => (prev !== realPhase ? realPhase : prev));
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     audioRef.current?.setPaused(wellModalOpen || !isPlaying);
@@ -892,7 +908,7 @@ export function App() {
     setActivePreset(preset);
     activePresetRef.current = preset;
     saveUiSettings(
-      { filters: filtersRef.current, preset },
+      { filters: filtersRef.current, preset, lockToDay: lockToDayRef.current },
       typeof window !== 'undefined' ? window.innerWidth : 1280,
     );
   }, []);
@@ -1416,7 +1432,7 @@ export function App() {
       filtersRef.current = next;
       managerRef.current?.setFilterSettings(next);
       saveUiSettings(
-        { filters: next, preset: activePresetRef.current },
+        { filters: next, preset: activePresetRef.current, lockToDay: lockToDayRef.current },
         typeof window !== 'undefined' ? window.innerWidth : 1280,
       );
       return next;
@@ -1424,8 +1440,31 @@ export function App() {
   };
 
   const handleChangeTimeOfDay = (mode: TimeOfDay) => {
+    manualTimeOverrideRef.current = true;
+    if (lockToDay && mode !== 'day') {
+      setLockToDay(false);
+      saveUiSettings(
+        { filters: filtersRef.current, preset: activePresetRef.current, lockToDay: false },
+        typeof window !== 'undefined' ? window.innerWidth : 1280,
+      );
+    }
     setTimeOfDay(mode);
     managerRef.current?.setTimeOfDay(mode, rainstorm);
+  };
+
+  const handleToggleLockToDay = () => {
+    setLockToDay((prev) => {
+      const next = !prev;
+      manualTimeOverrideRef.current = false;
+      const targetPhase = next ? 'day' : getLocalClockTimeOfDay();
+      setTimeOfDay(targetPhase);
+      saveUiSettings(
+        { filters: filtersRef.current, preset: activePresetRef.current, lockToDay: next },
+        typeof window !== 'undefined' ? window.innerWidth : 1280,
+      );
+      showToast(next ? 'Locked ambiance to Daytime' : 'Following local real-time Day/Night clock');
+      return next;
+    });
   };
 
   const handleToggleRainstorm = () => {
@@ -1450,7 +1489,7 @@ export function App() {
     activePresetRef.current = preset;
     managerRef.current?.goToPreset(preset);
     saveUiSettings(
-      { filters: filtersRef.current, preset },
+      { filters: filtersRef.current, preset, lockToDay: lockToDayRef.current },
       typeof window !== 'undefined' ? window.innerWidth : 1280,
     );
   };
@@ -1920,12 +1959,14 @@ export function App() {
           <GraphicsDrawer
             filters={filters}
             timeOfDay={timeOfDay}
+            lockToDay={lockToDay}
             rainstorm={rainstorm}
             isPlaying={isPlaying}
             activePreset={activePreset}
             audioSettings={audioSettings}
             onToggleFilter={handleToggleFilter}
             onChangeTimeOfDay={handleChangeTimeOfDay}
+            onToggleLockToDay={handleToggleLockToDay}
             onToggleRainstorm={handleToggleRainstorm}
             onTogglePlay={handleTogglePlay}
             onSelectPreset={handleSelectPreset}

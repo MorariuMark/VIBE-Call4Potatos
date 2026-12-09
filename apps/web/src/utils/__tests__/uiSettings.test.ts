@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   UI_SETTINGS_STORAGE_KEY,
+  getLocalClockTimeOfDay,
   loadUiSettings,
   saveUiSettings,
   type UiSettings,
@@ -43,6 +44,7 @@ describe('uiSettings localStorage persistence (S1.8)', () => {
         hud: true,
       },
       preset: 'plots',
+      lockToDay: true,
     };
     saveUiSettings(saved, 1280, store);
 
@@ -64,5 +66,15 @@ describe('uiSettings localStorage persistence (S1.8)', () => {
     expect(normalized.preset).toBe('overview');
     expect(normalized.filters.outlines).toBe(true);
     expect(normalized.filters.ps1Pixel).toBe(true);
+    expect(normalized.lockToDay).toBe(false);
+  });
+
+  it('maps local hours to real-time Day, Sunset, and Night phases (S6.5 / D4)', () => {
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 9, 0))).toBe('day');
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 17, 59))).toBe('day');
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 18, 0))).toBe('sunset');
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 20, 30))).toBe('sunset');
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 21, 0))).toBe('night');
+    expect(getLocalClockTimeOfDay(new Date(2026, 5, 1, 3, 15))).toBe('night');
   });
 });

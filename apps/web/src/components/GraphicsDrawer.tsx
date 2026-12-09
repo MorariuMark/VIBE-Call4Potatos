@@ -9,12 +9,14 @@ import type { AudioSettings } from '../audio/audioSettings.js';
 interface GraphicsDrawerProps {
   filters: VisualFilterSettings;
   timeOfDay: TimeOfDay;
+  lockToDay: boolean;
   rainstorm: boolean;
   isPlaying: boolean;
   activePreset: CameraPresetId;
   audioSettings: AudioSettings;
   onToggleFilter: (key: keyof VisualFilterSettings) => void;
   onChangeTimeOfDay: (mode: TimeOfDay) => void;
+  onToggleLockToDay: () => void;
   onToggleRainstorm: () => void;
   onTogglePlay: () => void;
   onSelectPreset: (preset: CameraPresetId) => void;
@@ -33,12 +35,14 @@ const MOBILE_CAMERA_CHIPS: { id: CameraPresetId; label: string }[] = [
 export function GraphicsDrawer({
   filters,
   timeOfDay,
+  lockToDay,
   rainstorm,
   isPlaying,
   activePreset,
   audioSettings,
   onToggleFilter,
   onChangeTimeOfDay,
+  onToggleLockToDay,
   onToggleRainstorm,
   onTogglePlay,
   onSelectPreset,
@@ -73,6 +77,7 @@ export function GraphicsDrawer({
                 <button
                   key={mode}
                   type="button"
+                  data-testid={`time-mode-${mode}`}
                   onClick={() => onChangeTimeOfDay(mode)}
                   className={`ctrl-btn pixel-font ${timeOfDay === mode ? 'active' : ''}`}
                 >
@@ -87,6 +92,14 @@ export function GraphicsDrawer({
                 🌧 Rain
               </button>
             </div>
+            <button
+              type="button"
+              data-testid="lock-to-day-toggle"
+              onClick={onToggleLockToDay}
+              className={`ctrl-btn pixel-font w-full mt-1 ${lockToDay ? 'active' : ''}`}
+            >
+              {lockToDay ? '☀️ Lock to Day: ON (Auto Clock Paused)' : '🕒 Real-Time Clock: ON (Lock to Day)'}
+            </button>
           </div>
 
           <div>
