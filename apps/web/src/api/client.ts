@@ -1,5 +1,7 @@
 import type {
   ActivateRainstormResponse,
+  AdminReviewWithdrawalRequest,
+  AdminReviewWithdrawalResponse,
   AdPurpose,
   AuthLoginRequest,
   AuthLoginResponse,
@@ -10,10 +12,13 @@ import type {
   BuildingKind,
   BuyDecorResponse,
   BuyMerchantOfferResponse,
+  CircuitBreakerSnapshot,
   Claim2xVideoResponse,
   ClaimWorldEventResponse,
   CollectStandResponse,
   CompleteMinigameResponse,
+  ConvertGoldToBucksRequest,
+  ConvertGoldToBucksResponse,
   CropId,
   DecorKind,
   DeliverTruckOrderResult,
@@ -34,6 +39,8 @@ import type {
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
+  RequestWithdrawalRequest,
+  RequestWithdrawalResponse,
   SimulateOfferwallRequest,
   SpinWheelResponse,
   StartAdResponse,
@@ -43,6 +50,8 @@ import type {
   UpdateCosmeticsRequest,
   UpdateCosmeticsResponse,
   UpgradeToolResponse,
+  WithdrawalRecord,
+  WithdrawalStatus,
   ZoneId,
 } from '@valleyyield/shared';
 
@@ -390,6 +399,25 @@ export const apiClient = {
     }),
   loginAccount: (body: AuthLoginRequest) =>
     request<AuthLoginResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  convertGoldToBucks: (id: string, body: ConvertGoldToBucksRequest) =>
+    request<ConvertGoldToBucksResponse>(`/api/profiles/${id}/gold/convert-to-bucks`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  requestWithdrawal: (id: string, body: RequestWithdrawalRequest) =>
+    request<RequestWithdrawalResponse>(`/api/profiles/${id}/withdrawals`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  devListWithdrawals: (status?: WithdrawalStatus) =>
+    request<{ withdrawals: WithdrawalRecord[]; circuitBreaker: CircuitBreakerSnapshot }>(
+      status ? `/api/dev/withdrawals?status=${encodeURIComponent(status)}` : '/api/dev/withdrawals',
+    ),
+  devReviewWithdrawal: (withdrawalId: string, body: AdminReviewWithdrawalRequest) =>
+    request<AdminReviewWithdrawalResponse>(`/api/dev/withdrawals/${withdrawalId}/review`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),

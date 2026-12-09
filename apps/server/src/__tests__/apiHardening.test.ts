@@ -97,6 +97,9 @@ describe('API input hardening (P0.3)', () => {
         { label: 'account bind bad email', method: 'POST', url: `/api/profiles/${profileId}/account/bind`, payload: { email: 'not-an-email', password: 'password123' } },
         { label: 'account bind short password', method: 'POST', url: `/api/profiles/${profileId}/account/bind`, payload: { email: 'farmer@example.com', password: '123' } },
         { label: 'auth login missing body', method: 'POST', url: `/api/auth/login`, payload: {} },
+        { label: 'convert gold invalid source', method: 'POST', url: `/api/profiles/${profileId}/gold/convert-to-bucks`, payload: { amountGold: 10, source: 'stolen' } },
+        { label: 'withdrawal invalid method', method: 'POST', url: `/api/profiles/${profileId}/withdrawals`, payload: { method: 'cash_envelope', destination: 'user@example.com', amountGold: 1000 } },
+        { label: 'withdrawal below minimum', method: 'POST', url: `/api/profiles/${profileId}/withdrawals`, payload: { method: 'paypal', destination: 'user@example.com', amountGold: 1000 } },
       ];
 
       for (const c of invalidCases) {

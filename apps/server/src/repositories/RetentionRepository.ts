@@ -14,6 +14,7 @@ import {
   evaluateMysteryCrateStatus,
   getUtcDayBoundsMs,
   isCosmeticUnlocked,
+  normalizeGeoRpmTier,
   pickCrateDrop,
   pickWheelSegment,
   sanitizeFarmSign,
@@ -31,7 +32,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import type { AdProvider } from './AdProvider.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
-import { creditFreeWaterInTx } from './solvency.js';
+import { creditFreeWaterInTx, recordVideoAdRevenueInTx } from './solvency.js';
 
 export function loadHarvestWheelSnapshot(
   db: DatabaseSync,
@@ -157,8 +158,8 @@ export class RetentionRepository {
 
     runImmediateTransaction(this.db, () => {
       const profile = this.db
-        .prepare('SELECT id FROM profiles WHERE id = ?')
-        .get(profileId) as { id?: string } | undefined;
+        .prepare('SELECT id, geo_tier FROM profiles WHERE id = ?')
+        .get(profileId) as { id?: string; geo_tier?: string } | undefined;
       if (!profile) {
         throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
       }
@@ -184,6 +185,15 @@ export class RetentionRepository {
           throw new DomainError(400, 'MISSING_AD_TOKEN', 'adToken is required for ad wheel spins');
         }
         adProvider.verifyAndConsumeTokenInTx(profileId, adToken, 'wheel_spin', undefined, nowMs);
+        recordVideoAdRevenueInTx(
+          this.db,
+          this.runtime,
+          profileId,
+          normalizeGeoRpmTier(profile.geo_tier),
+          'wheel_spin',
+          adProvider.providerId,
+          nowMs,
+        );
       }
 
       const roll = this.runtime.randomInt(0, 100);

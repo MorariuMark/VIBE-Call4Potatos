@@ -335,6 +335,27 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS withdrawals (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      method TEXT NOT NULL,
+      destination TEXT NOT NULL,
+      amount_gold REAL NOT NULL,
+      amount_usd REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_review',
+      review_note TEXT,
+      created_at_ms INTEGER NOT NULL,
+      reviewed_at_ms INTEGER,
+      idempotency_key TEXT UNIQUE,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_withdrawals_profile
+      ON withdrawals(profile_id, created_at_ms);
+
+    CREATE INDEX IF NOT EXISTS idx_withdrawals_status
+      ON withdrawals(status, created_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

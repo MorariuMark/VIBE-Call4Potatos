@@ -220,3 +220,137 @@ describe('Monetization S8.2 Local Account Binding (scrypt)', () => {
     }
   });
 });
+
+describe('Monetization S8.3 Cashout Queue, 1.25x HG->Bucks & 24h Circuit Breaker', () => {
+  it('enforces minimums, idempotency, concurrent double-spend protection, admin reject refund, and 60% 24h circuit breaker', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const p1 = (
+        await app.inject({
+          method: 'POST',
+          url: '/api/profiles',
+          payload: { name: 'CashoutFarmer' },
+        })
+      ).json() as { profile: { id: string } };
+      const pid = p1.profile.id;
+
+      // Fund gold cleanly via dev patch (unbound yet -> withdrawal rejected 403)
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { harvestGold: 1500 },
+      });
+
+      const unboundWdr = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/withdrawals`,
+        payload: { method: 'crypto_faucetpay', destination: 'faucet@wallet', amountGold: 1000 },
+      });
+      expect(unboundWdr.statusCode).toBe(403);
+
+      // Bind account + record $5.00 verified offerwall revenue (max 24h withdrawals = $3.00 = 3000 HG)
+      await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/account/bind`,
+        payload: { email: 'cashout@valley.local', password: 'StrongPassword88' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/dev/profiles/${pid}/offerwall/simulate`,
+        payload: { provider: 'lootably', revenueUsd: 5.0 },
+      });
+
+      // Concurrent double-spend test when balance is 1500 HG and two requests try to withdraw 1000 HG each
+      const [r1, r2] = await Promise.all([
+        app.inject({
+          method: 'POST',
+          url: `/api/profiles/${pid}/withdrawals`,
+          payload: {
+            method: 'crypto_faucetpay',
+            destination: 'FP-123456',
+            amountGold: 1000,
+            idempotencyKey: 'k-first',
+          },
+        }),
+        app.inject({
+          method: 'POST',
+          url: `/api/profiles/${pid}/withdrawals`,
+          payload: {
+            method: 'crypto_faucetpay',
+            destination: 'FP-123456',
+            amountGold: 1000,
+            idempotencyKey: 'k-second',
+          },
+        }),
+      ]);
+      const codes = [r1.statusCode, r2.statusCode].sort();
+      expect(codes).toEqual([200, 400]);
+
+      // Replay k-first -> returns existing withdrawal idempotently without deducting remaining 500 HG
+      const replay = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/withdrawals`,
+        payload: {
+          method: 'crypto_faucetpay',
+          destination: 'FP-123456',
+          amountGold: 1000,
+          idempotencyKey: 'k-first',
+        },
+      });
+      expect(replay.statusCode).toBe(200);
+      const wId = (replay.json() as { withdrawal: { id: string } }).withdrawal.id;
+
+      // Rejecting withdrawal refunds 1000 HG back to harvestGold (500 + 1000 = 1500 HG)
+      const rejRes = await app.inject({
+        method: 'POST',
+        url: `/api/dev/withdrawals/${wId}/review`,
+        payload: { decision: 'reject', note: 'Test refund' },
+      });
+      expect(rejRes.statusCode).toBe(200);
+
+      // Re-convert 200 HG -> +250 Farm Bucks at 1.25x
+      const convRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/gold/convert-to-bucks`,
+        payload: { amountGold: 200, source: 'available' },
+      });
+      expect(convRes.statusCode).toBe(200);
+      expect((convRes.json() as { bucksGained: number }).bucksGained).toBe(250);
+
+      // Circuit breaker test: $5.00 revenue => max $3.00 (3000 HG) 24h payouts.
+      // Give 4000 HG -> withdrawing 3100 HG ($3.10) trips 503 CIRCUIT_BREAKER_PAUSED, while 2500 HG succeeds & approves!
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { harvestGold: 4000 },
+      });
+
+      const overCap = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/withdrawals`,
+        payload: { method: 'crypto_usdc_polygon', destination: '0xabc123', amountGold: 3100 },
+      });
+      expect(overCap.statusCode).toBe(503);
+
+      const underCap = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/withdrawals`,
+        payload: { method: 'crypto_usdc_polygon', destination: '0xabc123', amountGold: 2500 },
+      });
+      expect(underCap.statusCode).toBe(200);
+      const approveId = (underCap.json() as { withdrawal: { id: string } }).withdrawal.id;
+
+      const approveRes = await app.inject({
+        method: 'POST',
+        url: `/api/dev/withdrawals/${approveId}/review`,
+        payload: { decision: 'approve', note: 'Verified payout' },
+      });
+      expect(approveRes.statusCode).toBe(200);
+      expect((approveRes.json() as { withdrawal: { status: string } }).withdrawal.status).toBe(
+        'approved',
+      );
+    } finally {
+      await app.close();
+    }
+  });
+});

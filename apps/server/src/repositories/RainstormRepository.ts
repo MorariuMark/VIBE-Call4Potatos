@@ -3,6 +3,7 @@ import {
   RAINSTORM_MAX_STACK_SECONDS,
   RAINSTORM_SPEED_MULTIPLIER,
   RAINSTORM_WINDOW_SECONDS,
+  normalizeGeoRpmTier,
   type ActivateRainstormResponse,
   type BoostWindow,
 } from '@valleyyield/shared';
@@ -10,6 +11,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import type { AdProvider } from './AdProvider.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { recordVideoAdRevenueInTx } from './solvency.js';
 
 /**
  * Loads all persisted boost windows for a profile ordered chronologically.
@@ -52,8 +54,8 @@ export class RainstormRepository {
 
     runImmediateTransaction(this.db, () => {
       const profile = this.db
-        .prepare('SELECT id FROM profiles WHERE id = ?')
-        .get(profileId) as { id?: string } | undefined;
+        .prepare('SELECT id, geo_tier FROM profiles WHERE id = ?')
+        .get(profileId) as { id?: string; geo_tier?: string } | undefined;
       if (!profile) {
         throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
       }
@@ -77,6 +79,15 @@ export class RainstormRepository {
       }
 
       adProvider.verifyAndConsumeTokenInTx(profileId, adToken, 'rainstorm_boost', undefined, nowMs);
+      recordVideoAdRevenueInTx(
+        this.db,
+        this.runtime,
+        profileId,
+        normalizeGeoRpmTier(profile.geo_tier),
+        'rainstorm_boost',
+        adProvider.providerId,
+        nowMs,
+      );
 
       const startMs = activeEndMs;
       const endMs = Math.min(maxAllowedEndMs, startMs + RAINSTORM_WINDOW_SECONDS * 1000);

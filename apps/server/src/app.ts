@@ -12,8 +12,10 @@ import {
   type HarvestWheelSpinMode,
   type OfferwallProviderId,
   type OrchardTreeKind,
+  type PayoutMethod,
   type ToolKind,
   type UpdateAutoFarmRequest,
+  type WithdrawalStatus,
 } from '@valleyyield/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
@@ -34,6 +36,7 @@ import { LivingValleyRepository } from './repositories/LivingValleyRepository.js
 import {
   MonetizationRepository,
   isValidOfferwallProvider,
+  isValidPayoutMethod,
 } from './repositories/MonetizationRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
@@ -526,6 +529,45 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return authRepo.verifyLogin(email, password);
   });
 
+  app.post('/api/profiles/:id/gold/convert-to-bucks', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { amountGold?: unknown; source?: unknown };
+    const amountGold = assertPositiveFinite(body.amountGold, 'amountGold', 1_000_000);
+    const source =
+      body.source === undefined ? 'available' : assertNonEmptyString(body.source, 'source', 16);
+    if (source !== 'available' && source !== 'pending') {
+      throw new DomainError(400, 'INVALID_CONVERT_SOURCE', 'source must be available or pending');
+    }
+    return monetizationRepo.convertGoldToBucks(id, amountGold, source);
+  });
+
+  app.post('/api/profiles/:id/withdrawals', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as {
+      method?: unknown;
+      destination?: unknown;
+      amountGold?: unknown;
+      idempotencyKey?: unknown;
+    };
+    const method = assertNonEmptyString(body.method, 'method', 32);
+    if (!isValidPayoutMethod(method)) {
+      throw new DomainError(400, 'INVALID_PAYOUT_METHOD', `Unsupported payout method: ${method}`);
+    }
+    const destination = assertNonEmptyString(body.destination, 'destination', 160);
+    const amountGold = assertPositiveFinite(body.amountGold, 'amountGold', 1_000_000);
+    const idempotencyKey =
+      body.idempotencyKey === undefined
+        ? undefined
+        : assertNonEmptyString(body.idempotencyKey, 'idempotencyKey', 128);
+    return monetizationRepo.requestWithdrawal(
+      id,
+      method as PayoutMethod,
+      destination,
+      amountGold,
+      idempotencyKey,
+    );
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);
@@ -749,6 +791,27 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         revenueUsd,
         offerTitle,
       );
+    });
+
+    app.get('/api/dev/withdrawals', async (req) => {
+      const q = (req.query ?? {}) as { status?: unknown };
+      const status =
+        typeof q.status === 'string' && q.status.trim().length > 0
+          ? (q.status.trim() as WithdrawalStatus)
+          : undefined;
+      return monetizationRepo.listWithdrawalsForAdmin(status);
+    });
+
+    app.post('/api/dev/withdrawals/:withdrawalId/review', async (req) => {
+      const { withdrawalId } = req.params as { withdrawalId: string };
+      const body = (req.body ?? {}) as { decision?: unknown; note?: unknown };
+      const decision = assertNonEmptyString(body.decision, 'decision', 16);
+      if (decision !== 'approve' && decision !== 'reject') {
+        throw new DomainError(400, 'INVALID_DECISION', 'decision must be approve or reject');
+      }
+      const note =
+        body.note === undefined ? undefined : assertNonEmptyString(body.note, 'note', 160);
+      return monetizationRepo.reviewWithdrawal(withdrawalId, decision, note);
     });
   }
 

@@ -202,6 +202,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM pending_gold_lots WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM revenue_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profile_accounts WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM withdrawals WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -2118,6 +2119,14 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE withdrawals
+             SET created_at_ms = created_at_ms - ?,
+                 reviewed_at_ms = CASE WHEN reviewed_at_ms IS NOT NULL THEN reviewed_at_ms - ? ELSE NULL END
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, shiftMs, profileId);
       }
 
       if (patch.triggerWorldEvent) {

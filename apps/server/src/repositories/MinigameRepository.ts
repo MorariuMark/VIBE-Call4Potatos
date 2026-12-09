@@ -22,7 +22,7 @@ import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import type { AdProvider } from './AdProvider.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 import { emitGameEventInTx } from './QuestRepository.js';
-import { creditBackedWaterInTx } from './solvency.js';
+import { creditBackedWaterInTx, recordVideoAdRevenueInTx } from './solvency.js';
 
 function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
@@ -344,6 +344,15 @@ export class MinigameRepository {
         Math.min(Number(round.water_gained), GEO_RPM_WATER_CAPS[geoTier]),
       );
       creditBackedWaterInTx(this.db, profileId, bonusWaterGained, nowMs);
+      recordVideoAdRevenueInTx(
+        this.db,
+        this.runtime,
+        profileId,
+        geoTier,
+        'minigame_2x',
+        adProvider.providerId,
+        nowMs,
+      );
       this.db
         .prepare('UPDATE minigame_rounds SET double_claimed = 1 WHERE id = ? AND profile_id = ?')
         .run(roundId, profileId);

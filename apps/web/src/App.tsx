@@ -2656,6 +2656,38 @@ export function App() {
                   );
                 });
               }}
+              onConvertGoldToBucks={async (amountGold, source) => {
+                await runAction(async () => {
+                  const res = await apiClient.convertGoldToBucks(profile.id, { amountGold, source });
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 50, 36);
+                  showToast(`Converted ${res.goldConverted} HG → +${res.bucksGained} Farm Bucks (1.25×)!`);
+                });
+              }}
+              onRequestWithdrawal={async (method, destination, amountGold) => {
+                await runAction(async () => {
+                  const res = await apiClient.requestWithdrawal(profile.id, {
+                    method,
+                    destination,
+                    amountGold,
+                    idempotencyKey: crypto.randomUUID(),
+                  });
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(
+                    `Withdrawal queued: ${res.withdrawal.amountGold} HG ($${res.withdrawal.amountUsd.toFixed(2)})!`,
+                  );
+                });
+              }}
+              onAdminReviewWithdrawal={async (withdrawalId, decision) => {
+                await runAction(async () => {
+                  const res = await apiClient.devReviewWithdrawal(withdrawalId, { decision });
+                  await refreshProfile(profile.id);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Admin ${decision}: withdrawal ${res.withdrawal.status}.`);
+                });
+              }}
             />
           )}
 

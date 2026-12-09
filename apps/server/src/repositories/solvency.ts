@@ -1,10 +1,13 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  GEO_VIDEO_REVENUE_USD,
   MAX_GOLD_PER_WATER,
   PENDING_GOLD_CLEARANCE_SECONDS,
   applyGoldMintCap,
+  type GeoRpmTier,
 } from '@valleyyield/shared';
+import type { ServerRuntime } from '../runtime.js';
 import { DomainError } from './FarmRepository.js';
 
 function round4(val: number): number {
@@ -295,4 +298,23 @@ export function mintGoldWithCapInTx(
     nextHarvestGold,
     nextGoldMintedTotal,
   };
+}
+
+/**
+ * Records realized video ad revenue for the 24h global payout circuit breaker.
+ */
+export function recordVideoAdRevenueInTx(
+  db: DatabaseSync,
+  runtime: ServerRuntime,
+  profileId: string,
+  geoTier: GeoRpmTier,
+  source: string,
+  provider: string,
+  nowMs: number,
+): void {
+  const revUsd = GEO_VIDEO_REVENUE_USD[geoTier] ?? GEO_VIDEO_REVENUE_USD.tier1;
+  db.prepare(
+    `INSERT INTO revenue_events (id, profile_id, source, provider, revenue_usd, created_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(runtime.randomUUID(), profileId, source, provider, revUsd, nowMs);
 }
