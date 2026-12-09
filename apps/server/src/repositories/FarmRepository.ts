@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  ANIMAL_PEN_DEFS,
   BARN_REPAIR_CONFIG,
   BOAT_CONTRACT_DURATION_SECONDS,
   BOAT_CONTRACT_TITLES,
@@ -14,6 +15,7 @@ import {
   MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
   ORDER_BUYER_NAMES,
+  RECIPE_DEFS,
   SHED_UPGRADE_TIERS,
   SPRINKLER_CONFIG,
   STARTER_FOREST_TREES,
@@ -43,6 +45,7 @@ import {
   levelForXp,
   nextLevelXpForLevel,
   xpFloorForLevel,
+  type AnimalPenKind,
   type AutoFarmHarvestedDetail,
   type AutoFarmRunResult,
   type AutoPlantMode,
@@ -1961,6 +1964,7 @@ export class FarmRepository {
     let rewardBucks = 0;
     let rewardGold = 0;
     let rewardXp = 0;
+    let hotStreakBonus = false;
 
     runImmediateTransaction(this.db, () => {
       const p = this.requireProfileRow(profileId);
@@ -2032,9 +2036,16 @@ export class FarmRepository {
 
       completed = true;
       truckDeparted = true;
-      rewardBucks = Number(row.reward_bucks);
+      const baseBucks = Number(row.reward_bucks);
+      const baseXp = Number(row.reward_xp);
+      const nextStreak = Number(p.order_streak ?? 0) + 1;
+      hotStreakBonus = nextStreak % 3 === 0;
+      const streakBonusBucks = hotStreakBonus ? Math.round(baseBucks * 0.3) : 0;
+      const streakBonusXp = hotStreakBonus ? Math.round(baseXp * 0.25) : 0;
+
+      rewardBucks = baseBucks + streakBonusBucks;
       const requestedGold = round4(Number(row.reward_gold));
-      rewardXp = Number(row.reward_xp);
+      rewardXp = baseXp + streakBonusXp;
 
       const minted =
         requestedGold > 0
@@ -2049,10 +2060,10 @@ export class FarmRepository {
       this.db
         .prepare(
           `UPDATE profiles
-           SET farm_bucks = farm_bucks + ?, xp = ?, level = ?, updated_at_ms = ?
+           SET farm_bucks = farm_bucks + ?, xp = ?, level = ?, order_streak = ?, updated_at_ms = ?
            WHERE id = ?`,
         )
-        .run(Number(row.reward_bucks), newXp, newLevel, nowMs, profileId);
+        .run(baseBucks + streakBonusBucks, newXp, newLevel, nextStreak, nowMs, profileId);
 
       this.insertLedger(
         profileId,
@@ -2069,6 +2080,8 @@ export class FarmRepository {
           requestedGold,
           cappedGold: minted.cappedGold,
           xpGained: rewardXp,
+          orderStreak: nextStreak,
+          hotStreakBonus,
         },
         nowMs,
       );
@@ -2089,6 +2102,7 @@ export class FarmRepository {
       rewardBucks,
       rewardGold,
       rewardXp,
+      hotStreakBonus,
     };
   }
 
@@ -2114,6 +2128,7 @@ export class FarmRepository {
 
       const slotIndex = Number(row.slot_index);
       const isPremium = Boolean(row.is_premium);
+      this.db.prepare('UPDATE profiles SET order_streak = 0, updated_at_ms = ? WHERE id = ?').run(nowMs, profileId);
       this.db.prepare('DELETE FROM truck_orders WHERE profile_id = ? AND id = ?').run(profileId, orderId);
       this.insertGeneratedTruckOrder(profileId, slotIndex, level, isPremium, nowMs);
     });
@@ -2387,6 +2402,68 @@ export class FarmRepository {
     }
   }
 
+  private getEligibleOrderItemPool(
+    profileId: string,
+    level: number,
+  ): { cropKeys: string[]; advancedKeys: string[] } {
+    const unlockedCrops = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
+      .filter((c) => c.unlockLevel <= level)
+      .map((c) => `crop:${c.id}`);
+    const cropKeys = unlockedCrops.length > 0 ? unlockedCrops : ['crop:wheat'];
+
+    const builtPens = this.db
+      .prepare('SELECT pen_kind FROM animal_pens WHERE profile_id = ? AND animal_count > 0')
+      .all(profileId) as Array<{ pen_kind: string }>;
+    const animalKeys: string[] = [];
+    for (const row of builtPens) {
+      const def = ANIMAL_PEN_DEFS[row.pen_kind as AnimalPenKind];
+      if (def && def.unlockLevel <= level) {
+        animalKeys.push(def.productItemKey);
+      }
+    }
+
+    const builtBuildings = new Set(
+      (
+        this.db
+          .prepare('SELECT building_kind FROM production_buildings WHERE profile_id = ?')
+          .all(profileId) as Array<{ building_kind: string }>
+      ).map((r) => String(r.building_kind)),
+    );
+
+    // Compute transitively producible items from unlocked crops + active pens + built stations
+    const producible = new Set<string>([...cropKeys, ...animalKeys]);
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (const recipe of RECIPE_DEFS) {
+        if (producible.has(recipe.outputItemKey)) continue;
+        if (recipe.unlockLevel > level || !builtBuildings.has(recipe.buildingKind)) continue;
+        const canCraft = recipe.inputs.every(
+          (inp) => inp.itemKey === 'wood' || producible.has(inp.itemKey),
+        );
+        if (canCraft) {
+          producible.add(recipe.outputItemKey);
+          progressed = true;
+        }
+      }
+    }
+
+    const craftedKeys = Array.from(producible).filter((k) => k.startsWith('crafted:'));
+    return {
+      cropKeys,
+      advancedKeys: [...animalKeys, ...craftedKeys],
+    };
+  }
+
+  private shuffleStrings(list: string[]): string[] {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = this.runtime.randomInt(0, i + 1);
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
   private insertGeneratedTruckOrder(
     profileId: string,
     slotIndex: number,
@@ -2394,29 +2471,44 @@ export class FarmRepository {
     isPremium: boolean,
     nowMs: number,
   ): void {
-    const unlockedCrops = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
-      .filter((c) => c.unlockLevel <= level)
-      .map((c) => c.id);
-    const pool = unlockedCrops.length > 0 ? unlockedCrops : (['wheat'] as CropId[]);
-
-    const maxDistinct = Math.min(pool.length, level >= 3 ? 3 : 2);
+    const { cropKeys, advancedKeys } = this.getEligibleOrderItemPool(profileId, level);
+    const totalAvailable = cropKeys.length + advancedKeys.length;
+    const maxDistinct = Math.min(totalAvailable, level >= 3 ? 3 : 2);
     const itemCount = maxDistinct <= 1 ? 1 : this.runtime.randomInt(1, maxDistinct + 1);
-    const shuffled = [...pool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = this.runtime.randomInt(0, i + 1);
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+
+    const shuffledAdvanced = this.shuffleStrings(advancedKeys);
+    const shuffledCrops = this.shuffleStrings(cropKeys);
+    const selectedKeys: string[] = [];
+
+    if (
+      shuffledAdvanced.length > 0 &&
+      (isPremium || itemCount >= 2 || this.runtime.randomInt(0, 2) === 0)
+    ) {
+      const advTarget =
+        itemCount >= 3 && shuffledAdvanced.length >= 2 && this.runtime.randomInt(0, 2) === 0
+          ? 2
+          : 1;
+      for (let i = 0; i < advTarget && selectedKeys.length < itemCount; i++) {
+        selectedKeys.push(shuffledAdvanced[i]);
+      }
     }
 
-    const selectedCrops = shuffled.slice(0, itemCount);
-    const items: OrderItemSpec[] = selectedCrops.map((cropId) => {
-      const itemKey = `crop:${cropId}`;
+    for (const ck of shuffledCrops) {
+      if (selectedKeys.length >= itemCount) break;
+      if (!selectedKeys.includes(ck)) {
+        selectedKeys.push(ck);
+      }
+    }
+
+    const items: OrderItemSpec[] = selectedKeys.map((itemKey) => {
       const vals = getItemBaseValues(itemKey);
-      const minQty = itemCount === 1 ? 3 : 2;
-      const maxQty = itemCount === 1 ? 6 : 5;
+      const isRawCrop = itemKey.startsWith('crop:');
+      const minQty = isRawCrop ? (itemCount === 1 ? 3 : 2) : 1;
+      const maxQty = isRawCrop ? (itemCount === 1 ? 6 : 5) : 2;
       const requiredQty = this.runtime.randomInt(minQty, maxQty + 1);
       return {
         itemKey,
-        cropId,
+        cropId: vals.cropId,
         label: vals.label,
         requiredQty,
         deliveredQty: 0,
@@ -2455,10 +2547,9 @@ export class FarmRepository {
     level: number,
     nowMs: number,
   ): void {
-    const unlockedCrops = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
-      .filter((c) => c.unlockLevel <= level)
-      .map((c) => c.id);
-    const pool = unlockedCrops.length > 0 ? unlockedCrops : (['wheat', 'potato'] as CropId[]);
+    const { cropKeys, advancedKeys } = this.getEligibleOrderItemPool(profileId, level);
+    const shuffledCrops = this.shuffleStrings(cropKeys);
+    const shuffledAdv = this.shuffleStrings(advancedKeys);
 
     const crateCount = getBoatCrateCount(level);
     const rawCrates: Array<{ itemKey: string; requiredQty: number }> = [];
@@ -2469,12 +2560,17 @@ export class FarmRepository {
           itemKey: 'wood',
           requiredQty: this.runtime.randomInt(10, 19),
         });
-      } else {
-        const cropId = pool[i % pool.length];
-        const qty = this.runtime.randomInt(6, 13);
+      } else if (shuffledAdv.length > 0 && i % 2 === 1) {
+        const advKey = shuffledAdv[Math.floor(i / 2) % shuffledAdv.length];
         rawCrates.push({
-          itemKey: `crop:${cropId}`,
-          requiredQty: qty,
+          itemKey: advKey,
+          requiredQty: this.runtime.randomInt(2, 5),
+        });
+      } else {
+        const cropKey = shuffledCrops[i % shuffledCrops.length];
+        rawCrates.push({
+          itemKey: cropKey,
+          requiredQty: this.runtime.randomInt(6, 13),
         });
       }
     }

@@ -1,4 +1,6 @@
 import {
+  ANIMAL_PEN_DEFS,
+  BUILDING_DEFS,
   CROP_CONFIGS,
   FARM_ZONES,
   ITEM_DEFS,
@@ -35,6 +37,7 @@ import {
   DesktopTopAdSlot,
   MobileBottomAdSlot,
 } from './components/AdPlaceholders.js';
+import { AnimalBarnModal } from './components/AnimalBarnModal.js';
 import { AutoFarmModal } from './components/AutoFarmModal.js';
 import { BoatDockModal } from './components/BoatDockModal.js';
 import { DevProfileInspector } from './components/DevProfileInspector.js';
@@ -53,6 +56,7 @@ import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
+import { ProductionModal, type ProductionHubTab } from './components/ProductionModal.js';
 import { QuestHudTracker } from './components/QuestHudTracker.js';
 import { RainBarrelModal } from './components/RainBarrelModal.js';
 import { SprinklerModal } from './components/SprinklerModal.js';
@@ -104,6 +108,8 @@ export function App() {
   const [autoFarmModalOpen, setAutoFarmModalOpen] = useState(false);
   const [orderBoardOpen, setOrderBoardOpen] = useState(false);
   const [boatDockOpen, setBoatDockOpen] = useState(false);
+  const [productionTab, setProductionTab] = useState<ProductionHubTab | null>(null);
+  const [animalBarnOpen, setAnimalBarnOpen] = useState(false);
   const [selectedSprinklerId, setSelectedSprinklerId] = useState<string | null>(null);
   const pendingSprinklerWaterRef = useRef<number>(0);
   const autoFarmRunningRef = useRef(false);
@@ -406,6 +412,31 @@ export function App() {
         }
       }
 
+      if (!changed) {
+        for (const b of snap.buildings) {
+          if (b.jobs.some((j) => j.status !== 'ready' && estimatedServerNow >= j.completesAtMs)) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      if (!changed) {
+        for (const pen of snap.animalPens) {
+          if (
+            (pen.status === 'producing' &&
+              pen.readyAtMs !== null &&
+              estimatedServerNow >= pen.readyAtMs) ||
+            (pen.status !== 'dormant' &&
+              pen.dormantAtMs !== null &&
+              estimatedServerNow >= pen.dormantAtMs)
+          ) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
       if (changed) {
         void refreshProfile(snap.id);
       }
@@ -505,6 +536,8 @@ export function App() {
       setAutoFarmModalOpen(false);
       setOrderBoardOpen(false);
       setBoatDockOpen(false);
+      setProductionTab(null);
+      setAnimalBarnOpen(false);
       setSelectedSprinklerId(null);
 
       const snap = profileRef.current;
@@ -558,6 +591,8 @@ export function App() {
     setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
     setBoatDockOpen(false);
+    setProductionTab(null);
+    setAnimalBarnOpen(false);
     setSelectedSprinklerId(sprinklerId);
   }, []);
 
@@ -574,6 +609,8 @@ export function App() {
     setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
     setBoatDockOpen(false);
+    setProductionTab(null);
+    setAnimalBarnOpen(false);
   }, []);
 
   const handleWellClick = useCallback(() => {
@@ -709,23 +746,47 @@ export function App() {
       !woodpileModalOpen &&
       !orderBoardOpen &&
       !boatDockOpen &&
+      !productionTab &&
+      !animalBarnOpen &&
       !farmModalTab &&
       choppingTasks.length === 0
     ) {
       managerRef.current?.releaseFarmerAction();
     }
   }, [
+    animalBarnOpen,
     boatDockOpen,
     choppingTasks.length,
     farmModalTab,
     marketModalOpen,
     orderBoardOpen,
+    productionTab,
     selectedPlotId,
     wellModalOpen,
     rainBarrelModalOpen,
     homesteadHubOpen,
     woodpileModalOpen,
   ]);
+
+  const handleOpenProduction = useCallback(
+    (tab: ProductionHubTab = 'stations') => {
+      closeAllModals();
+      setProductionTab(tab);
+      if (tab === 'quarry') {
+        managerRef.current?.performFarmerAction('quarry', 'chop', true);
+      } else if (tab === 'forge') {
+        managerRef.current?.performFarmerAction('forge', 'repair', true);
+      } else {
+        managerRef.current?.performFarmerAction('windmill', 'open', true);
+      }
+    },
+    [closeAllModals],
+  );
+  const handleOpenAnimals = useCallback(() => {
+    closeAllModals();
+    setAnimalBarnOpen(true);
+    managerRef.current?.performFarmerAction('brokenBarn', 'open', true);
+  }, [closeAllModals]);
 
   const handleOpenBarn = useCallback(() => {
     closeAllModals();
@@ -762,6 +823,8 @@ export function App() {
     setWoodpileModalOpen(false);
     setAutoFarmModalOpen(false);
     setBoatDockOpen(false);
+    setProductionTab(null);
+    setAnimalBarnOpen(false);
     setOrderBoardOpen(true);
     managerRef.current?.performFarmerAction(target, 'open', true);
   }, []);
@@ -774,6 +837,8 @@ export function App() {
     setWoodpileModalOpen(false);
     setAutoFarmModalOpen(false);
     setOrderBoardOpen(false);
+    setProductionTab(null);
+    setAnimalBarnOpen(false);
     setBoatDockOpen(true);
     managerRef.current?.performFarmerAction('cargoBoat', 'open', true);
   }, []);
@@ -828,6 +893,9 @@ export function App() {
       onWellClick: handleWellClick,
       onRainBarrelClick: handleOpenRainBarrel,
       onFarmhouseClick: handleOpenHomestead,
+      onWindmillClick: () => handleOpenProduction('stations'),
+      onQuarryClick: () => handleOpenProduction('quarry'),
+      onForgeClick: () => handleOpenProduction('forge'),
       onForestTreeClick: handleForestTreeClick,
       onBarnClick: handleOpenBarn,
       onShedClick: handleOpenShed,
@@ -865,6 +933,7 @@ export function App() {
     handleOpenHomestead,
     handleOpenMarket,
     handleOpenOrderBoard,
+    handleOpenProduction,
     handleOpenRainBarrel,
     handleOpenShed,
     handleOpenWoodpile,
@@ -1637,6 +1706,8 @@ export function App() {
                 onOpenWell={handleWellClick}
                 onOpenRainBarrel={handleOpenRainBarrel}
                 onOpenHomestead={handleOpenHomestead}
+                onOpenProduction={() => handleOpenProduction('stations')}
+                onOpenAnimals={handleOpenAnimals}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenAutoFarm={() => {
@@ -1648,6 +1719,8 @@ export function App() {
                   setWoodpileModalOpen(false);
                   setOrderBoardOpen(false);
                   setBoatDockOpen(false);
+                  setProductionTab(null);
+                  setAnimalBarnOpen(false);
                   setAutoFarmModalOpen(true);
                 }}
                 onOpenWoodpile={handleOpenWoodpile}
@@ -1657,6 +1730,8 @@ export function App() {
                   setAutoFarmModalOpen(false);
                   setOrderBoardOpen(false);
                   setBoatDockOpen(false);
+                  setProductionTab(null);
+                  setAnimalBarnOpen(false);
                   setDevModalOpen(true);
                 }}
                 onToggleEditMode={handleToggleEditMode}
@@ -1680,6 +1755,8 @@ export function App() {
                 !autoFarmModalOpen &&
                 !orderBoardOpen &&
                 !boatDockOpen &&
+                !productionTab &&
+                !animalBarnOpen &&
                 !farmModalTab &&
                 !devModalOpen && (
                   <>
@@ -1895,6 +1972,130 @@ export function App() {
             />
           )}
 
+          {profile && productionTab && (
+            <ProductionModal
+              profile={profile}
+              activeTab={productionTab}
+              busy={busy}
+              onChangeTab={setProductionTab}
+              onClose={() => setProductionTab(null)}
+              onOpenBarnTab={() => handleOpenFarmTab('barn')}
+              onBuildBuilding={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.buildBuilding(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Built ${BUILDING_DEFS[kind].name}!`);
+                });
+              }}
+              onUpgradeSlots={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.upgradeBuildingSlots(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
+                  showToast(`Added +1 queue slot to ${BUILDING_DEFS[kind].name}!`);
+                });
+              }}
+              onStartJob={(kind, recipeId) => {
+                void runAction(async () => {
+                  const res = await apiClient.startProductionJob(profile.id, kind, recipeId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playPlant();
+                  showToast(`Started crafting in ${BUILDING_DEFS[kind].name}!`);
+                });
+              }}
+              onCollectJob={(jobId) => {
+                void runAction(async () => {
+                  const res = await apiClient.collectProductionJob(profile.id, jobId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  const label = ITEM_DEFS[res.itemKey]?.name ?? res.itemKey;
+                  pushFloatingReward(`+${res.quantity} ${label}`, 'xp', 48, 42);
+                  pushFloatingReward(`+${res.xpGained} XP`, 'xp', 56, 48);
+                  showToast(`Collected ${res.quantity}× ${label} (+${res.xpGained} XP)!`);
+                });
+              }}
+              onMineQuarry={() => {
+                void runAction(async () => {
+                  const res = await apiClient.mineQuarry(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playChop();
+                  pushFloatingReward(`+${res.stoneGained} Stone`, 'wood', 42, 42);
+                  if (res.ironGained > 0) {
+                    pushFloatingReward(`+${res.ironGained} Iron Ore`, 'xp', 54, 38);
+                  }
+                  if (res.goldOreGained > 0) {
+                    pushFloatingReward(`+${res.goldOreGained} Gold Ore`, 'bucks', 50, 34);
+                  }
+                  const parts = [`+${res.stoneGained} Stone`];
+                  if (res.ironGained > 0) parts.push(`+${res.ironGained} Iron Ore`);
+                  if (res.goldOreGained > 0) parts.push(`+${res.goldOreGained} Gold Ore`);
+                  showToast(`Quarry mined: ${parts.join(', ')} (+${res.xpGained} XP)!`);
+                });
+              }}
+              onUpgradeTool={(toolKind) => {
+                void runAction(async () => {
+                  const res = await apiClient.upgradeTool(profile.id, toolKind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Upgraded ${toolKind.toUpperCase()} to Tier ${res.newTier}!`);
+                });
+              }}
+            />
+          )}
+
+          {profile && animalBarnOpen && (
+            <AnimalBarnModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setAnimalBarnOpen(false)}
+              onOpenBarnTab={() => handleOpenFarmTab('barn')}
+              onBuildPen={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.buildAnimalPen(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Built ${ANIMAL_PEN_DEFS[kind].name}!`);
+                });
+              }}
+              onBuyAnimal={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.buyAnimal(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  showToast(`Added a new ${ANIMAL_PEN_DEFS[kind].animalName}!`);
+                });
+              }}
+              onFeedPen={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.feedAnimalPen(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  showToast(`Fed ${ANIMAL_PEN_DEFS[kind].name}!`);
+                });
+              }}
+              onCollectPen={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.collectAnimalPen(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  const label = ITEM_DEFS[res.productItemKey]?.name ?? res.productItemKey;
+                  pushFloatingReward(`+${res.quantity} ${label}`, 'bucks', 48, 42);
+                  pushFloatingReward(`+${res.xpGained} XP`, 'xp', 56, 48);
+                  showToast(`Collected ${res.quantity}× ${label} (+${res.xpGained} XP)!`);
+                });
+              }}
+              onRevivePen={(kind) => {
+                void runAction(async () => {
+                  const res = await apiClient.reviveAnimalPen(profile.id, kind);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  showToast(`Revived ${ANIMAL_PEN_DEFS[kind].name} with Recovery Tonic!`);
+                });
+              }}
+            />
+          )}
+
           {profile && marketModalOpen && (
             <MarketModal
               profile={profile}
@@ -1968,7 +2169,7 @@ export function App() {
                     const goldMsg =
                       res.rewardGold > 0 ? ` +${res.rewardGold.toFixed(2)} HG` : '';
                     showToast(
-                      `Truck departed! +${res.rewardBucks} B${goldMsg} +${res.rewardXp} XP`,
+                      `${res.hotStreakBonus ? '🔥 HOT STREAK BONUS! ' : ''}Truck departed! +${res.rewardBucks} B${goldMsg} +${res.rewardXp} XP`,
                     );
                   } else {
                     audioRef.current?.playUiClick();

@@ -1479,13 +1479,17 @@ export function buildValleyWorld(
   wb.position.set(8.0, 0.55, 10.2);
   wb.castShadow = true;
   outlines.addOutline(wb, 1.03);
+  wb.userData = { clickType: 'forge' };
   worldGroup.add(wb);
+  clickTargets.push(wb);
 
   const furnaceBody = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.65, 1.45), cobbleMat);
   furnaceBody.position.set(6.0, 0.98, 7.6);
   furnaceBody.castShadow = true;
   outlines.addOutline(furnaceBody, 1.03);
+  furnaceBody.userData = { clickType: 'forge' };
   worldGroup.add(furnaceBody);
+  clickTargets.push(furnaceBody);
   const furnaceChim = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 0.75), cobbleMat);
   furnaceChim.position.set(6.0, 2.15, 7.6);
   outlines.addOutline(furnaceChim, 1.03);
@@ -1520,12 +1524,16 @@ export function buildValleyWorld(
   wmStone.position.y = 1.9;
   wmStone.castShadow = true;
   outlines.addOutline(wmStone, 1.018);
+  wmStone.userData = { clickType: 'windmill' };
   windmillGroup.add(wmStone);
+  clickTargets.push(wmStone);
   const wmUpper = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.05, 2.8, 8), plasterMat);
   wmUpper.position.y = 5.2;
   wmUpper.castShadow = true;
   outlines.addOutline(wmUpper, 1.018);
+  wmUpper.userData = { clickType: 'windmill' };
   windmillGroup.add(wmUpper);
+  clickTargets.push(wmUpper);
   const wmRoof = new THREE.Mesh(new THREE.ConeGeometry(2.35, 2.4, 8), thatchMat);
   wmRoof.position.y = 7.75;
   wmRoof.castShadow = true;
@@ -1629,7 +1637,9 @@ export function buildValleyWorld(
     mine.position.set(4.0, 0, -33.6);
     const tunnel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.2, 1.8), toonMat({ color: 0x120d14 }));
     tunnel.position.set(0, 1.6, 0);
+    tunnel.userData = { clickType: 'quarry' };
     mine.add(tunnel);
+    clickTargets.push(tunnel);
     for (const sx of [-1.75, 1.75]) {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(0.48, 3.5, 0.65), woodTrimMat);
       beam.position.set(sx, 1.75, 0.85);
@@ -1641,7 +1651,9 @@ export function buildValleyWorld(
     lintel.position.set(0, 3.45, 0.85);
     lintel.castShadow = true;
     outlines.addOutline(lintel, 1.03);
+    lintel.userData = { clickType: 'quarry' };
     mine.add(lintel);
+    clickTargets.push(lintel);
 
     for (const rx of [-0.65, 0.65]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 7.2), metalMat);
@@ -1660,7 +1672,9 @@ export function buildValleyWorld(
     tub.position.y = 0.55;
     tub.castShadow = true;
     outlines.addOutline(tub, 1.04);
+    tub.userData = { clickType: 'quarry' };
     cart.add(tub);
+    clickTargets.push(tub);
     const goldOre = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.42, 0),
       toonMat({ color: 0xffcc29, emissive: 0xaa6600, emissiveIntensity: 0.35 }),

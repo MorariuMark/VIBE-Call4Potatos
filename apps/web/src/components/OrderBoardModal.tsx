@@ -1,4 +1,4 @@
-import type { CropId, ProfileSnapshot, TruckOrderSnapshot } from '@valleyyield/shared';
+import { ITEM_DEFS, type CropId, type ProfileSnapshot, type TruckOrderSnapshot } from '@valleyyield/shared';
 
 interface OrderBoardModalProps {
   profile: ProfileSnapshot;
@@ -117,9 +117,24 @@ export function OrderBoardModal({
                 🚚 Delivery Truck is parked and ready! Pick any of the {profile.truckOrders.length}{' '}
                 rotating orders below.
               </span>
-              <span className="pixel-font text-[9.5px] font-bold text-[#784812]">
-                ⭐ PREMIUM = WATER-SCALED HG
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  data-testid="order-hot-streak-badge"
+                  className={`pixel-font text-[9.5px] font-bold px-2 py-0.5 rounded border ${
+                    (profile.orderStreak + 1) % 3 === 0
+                      ? 'bg-[#fed7aa] border-[#c2410c] text-[#9a3412]'
+                      : 'bg-[#f5e3c3] border-[#9e6e3e] text-[#5e3414]'
+                  }`}
+                >
+                  🔥 Streak: {profile.orderStreak}
+                  {(profile.orderStreak + 1) % 3 === 0
+                    ? ' (NEXT: +30% B & +25% XP!)'
+                    : ` (${3 - (profile.orderStreak % 3)} to bonus)`}
+                </span>
+                <span className="pixel-font text-[9.5px] font-bold text-[#784812]">
+                  ⭐ PREMIUM = WATER-SCALED HG
+                </span>
+              </div>
             </>
           )}
         </div>
@@ -191,7 +206,7 @@ export function OrderBoardModal({
                       const done = remaining === 0;
                       const canLoadSingle =
                         !busy && !action.lockedByOther && !done && owned > 0;
-                      const emoji = ITEM_EMOJIS[item.itemKey] ?? '📦';
+                      const emoji = ITEM_DEFS[item.itemKey]?.emoji ?? ITEM_EMOJIS[item.itemKey] ?? '📦';
 
                       return (
                         <div

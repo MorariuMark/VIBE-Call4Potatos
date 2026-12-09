@@ -18,6 +18,8 @@ interface TopBarProps {
   onOpenWell: () => void;
   onOpenRainBarrel: () => void;
   onOpenHomestead: () => void;
+  onOpenProduction: () => void;
+  onOpenAnimals: () => void;
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenAutoFarm: () => void;
@@ -73,6 +75,8 @@ export function TopBar({
   onOpenWell,
   onOpenRainBarrel,
   onOpenHomestead,
+  onOpenProduction,
+  onOpenAnimals,
   onOpenOrderBoard,
   onOpenBoatDock,
   onOpenAutoFarm,
@@ -85,6 +89,12 @@ export function TopBar({
     profile.quests.dailyStreak.canClaimToday ||
     profile.quests.daily.some((q) => q.completed && !q.claimed) ||
     profile.quests.achievements.some((a) => a.completed && !a.claimed);
+  const craftReady =
+    profile.buildings.some((b) => b.jobs.some((j) => j.status === 'ready')) ||
+    profile.quarry.canMine;
+  const animalsAlert = profile.animalPens.some(
+    (p) => p.status === 'ready' || p.status === 'dormant',
+  );
   const levelFloor = xpFloorForLevel(profile.level);
   const xpIntoLevel = Math.max(0, profile.xp - levelFloor);
   const xpSpan =
@@ -224,7 +234,7 @@ export function TopBar({
           type="button"
           data-testid="toggle-edit-mode-btn"
           onClick={onToggleEditMode}
-          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${editMode ? 'active' : ''}`}
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${editMode ? 'active' : ''}`}
         >
           📐 Edit
         </button>
@@ -232,7 +242,7 @@ export function TopBar({
           type="button"
           data-testid="open-market-btn"
           onClick={onOpenMarket}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           🏪 Market
         </button>
@@ -240,7 +250,7 @@ export function TopBar({
           type="button"
           data-testid="open-shop-btn"
           onClick={() => onOpenFarmModal('shop')}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           🏗 Build
         </button>
@@ -248,15 +258,37 @@ export function TopBar({
           type="button"
           data-testid="open-farm-modal-btn"
           onClick={() => onOpenFarmModal('shed')}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           📦 Farm
         </button>
         <button
           type="button"
+          data-testid="open-craft-btn"
+          onClick={onOpenProduction}
+          title="Craft Stations, Quarry Mine & Forge Tools"
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${
+            craftReady ? 'border-[#d99b1e]' : ''
+          }`}
+        >
+          🏭 Craft{craftReady ? '!' : ''}
+        </button>
+        <button
+          type="button"
+          data-testid="open-animals-btn"
+          onClick={onOpenAnimals}
+          title="Red Barn & Animal Pastures"
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${
+            animalsAlert ? 'border-[#2f7d22]' : ''
+          }`}
+        >
+          🐄 Animals{animalsAlert ? '!' : ''}
+        </button>
+        <button
+          type="button"
           data-testid="open-well-btn"
           onClick={onOpenWell}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           💧 Well
         </button>
@@ -265,7 +297,7 @@ export function TopBar({
           data-testid="open-rain-barrel-btn"
           onClick={onOpenRainBarrel}
           title="Rain Barrel (Passive Free Water)"
-          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${
             profile.rainBarrel.storedWater >= 1.0 ? 'border-[#3594f2]' : ''
           }`}
         >
@@ -276,7 +308,7 @@ export function TopBar({
           data-testid="open-homestead-btn"
           onClick={onOpenHomestead}
           title="Homestead Hub (Daily Streak, Almanac, Achievements)"
-          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${
             hubReady ? 'border-[#2f7d22]' : ''
           }`}
         >
@@ -286,7 +318,7 @@ export function TopBar({
           type="button"
           data-testid="open-orders-btn"
           onClick={onOpenOrderBoard}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           🚚 Orders
         </button>
@@ -294,7 +326,7 @@ export function TopBar({
           type="button"
           data-testid="open-boat-dock-btn"
           onClick={onOpenBoatDock}
-          className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           ⛵ Boat
         </button>
@@ -303,7 +335,7 @@ export function TopBar({
           data-testid="open-auto-farm-btn"
           onClick={onOpenAutoFarm}
           title="Auto-Harvest & Auto-Plant Settings"
-          className={`zone-chip pixel-font px-2 py-1 font-bold shadow ${
+          className={`zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow ${
             profile.autoHarvest ? 'active' : ''
           }`}
         >
@@ -314,7 +346,7 @@ export function TopBar({
             type="button"
             data-testid="open-dev-modal-btn"
             onClick={onOpenDevModal}
-            className="zone-chip pixel-font px-2 py-1 font-bold shadow"
+            className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
           >
             🛠 Dev
           </button>

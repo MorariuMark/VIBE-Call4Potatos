@@ -61,6 +61,9 @@ export interface SceneCallbacks {
   onWellClick?: () => void;
   onRainBarrelClick?: () => void;
   onFarmhouseClick?: () => void;
+  onWindmillClick?: () => void;
+  onQuarryClick?: () => void;
+  onForgeClick?: () => void;
   onForestTreeClick?: (treeId: string) => void;
   onBarnClick?: () => void;
   onShedClick?: () => void;
@@ -650,6 +653,18 @@ export class ValleySceneManager {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'open', undefined, true, 'farmhouse');
       this.callbacks.onFarmhouseClick?.();
+    } else if (data.clickType === 'windmill') {
+      this.selectionGlow.setTarget(targetObj);
+      this.farmer.rushToAction(targetPos, 'open', undefined, true, 'windmill');
+      this.callbacks.onWindmillClick?.();
+    } else if (data.clickType === 'quarry') {
+      this.selectionGlow.setTarget(targetObj);
+      this.farmer.rushToAction(targetPos, 'chop', undefined, true, 'quarry');
+      this.callbacks.onQuarryClick?.();
+    } else if (data.clickType === 'forge') {
+      this.selectionGlow.setTarget(targetObj);
+      this.farmer.rushToAction(targetPos, 'repair', undefined, true, 'forge');
+      this.callbacks.onForgeClick?.();
     } else if (data.clickType === 'starterPlot' && data.plotId) {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'open', undefined, true, data.plotId);

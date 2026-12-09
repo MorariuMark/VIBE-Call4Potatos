@@ -1,4 +1,4 @@
-import type { ProfileSnapshot } from '@valleyyield/shared';
+import { ITEM_DEFS, type ProfileSnapshot } from '@valleyyield/shared';
 
 interface BoatDockModalProps {
   profile: ProfileSnapshot;
@@ -121,7 +121,7 @@ export function BoatDockModal({ profile, busy, onClose, onLoadCrate }: BoatDockM
               const owned = getOwnedQty(profile, crate.itemKey);
               const remaining = Math.max(0, crate.requiredQty - crate.deliveredQty);
               const canLoad = !busy && !crate.filled && owned > 0 && remaining > 0;
-              const emoji = ITEM_EMOJIS[crate.itemKey] ?? '📦';
+              const emoji = ITEM_DEFS[crate.itemKey]?.emoji ?? ITEM_EMOJIS[crate.itemKey] ?? '📦';
               const pct =
                 crate.requiredQty > 0
                   ? Math.round((crate.deliveredQty / crate.requiredQty) * 100)

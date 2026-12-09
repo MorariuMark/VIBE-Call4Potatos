@@ -1,5 +1,7 @@
 import type {
   AutoFarmRunResult,
+  AnimalPenKind,
+  BuildingKind,
   CompleteMinigameResponse,
   CropId,
   DeliverTruckOrderResult,
@@ -7,13 +9,16 @@ import type {
   HarvestPlotResult,
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
+  MineQuarryResponse,
   PlotBatchAction,
   PlotBatchResponse,
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
   StartMinigameResponse,
+  ToolKind,
   UpdateAutoFarmRequest,
+  UpgradeToolResponse,
   ZoneId,
 } from '@valleyyield/shared';
 
@@ -206,6 +211,54 @@ export const apiClient = {
   loadBoatCrate: (id: string, crateIndex: number) =>
     request<LoadBoatCrateResult>(`/api/profiles/${id}/boat/crates/${crateIndex}/load`, {
       method: 'POST',
+    }),
+  buildBuilding: (id: string, kind: BuildingKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/buildings/${kind}/build`, {
+      method: 'POST',
+    }),
+  upgradeBuildingSlots: (id: string, kind: BuildingKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/buildings/${kind}/upgrade-slots`, {
+      method: 'POST',
+    }),
+  startProductionJob: (id: string, kind: BuildingKind, recipeId: string) =>
+    request<{ profile: ProfileSnapshot; jobId: string }>(`/api/profiles/${id}/buildings/${kind}/jobs`, {
+      method: 'POST',
+      body: JSON.stringify({ recipeId }),
+    }),
+  collectProductionJob: (id: string, jobId: string) =>
+    request<{ profile: ProfileSnapshot; itemKey: string; quantity: number; xpGained: number }>(
+      `/api/profiles/${id}/jobs/${jobId}/collect`,
+      { method: 'POST' },
+    ),
+  buildAnimalPen: (id: string, penKind: AnimalPenKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/animals/${penKind}/build`, {
+      method: 'POST',
+    }),
+  buyAnimal: (id: string, penKind: AnimalPenKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/animals/${penKind}/buy-animal`, {
+      method: 'POST',
+    }),
+  feedAnimalPen: (id: string, penKind: AnimalPenKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/animals/${penKind}/feed`, {
+      method: 'POST',
+    }),
+  collectAnimalPen: (id: string, penKind: AnimalPenKind) =>
+    request<{ profile: ProfileSnapshot; productItemKey: string; quantity: number; xpGained: number }>(
+      `/api/profiles/${id}/animals/${penKind}/collect`,
+      { method: 'POST' },
+    ),
+  reviveAnimalPen: (id: string, penKind: AnimalPenKind) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/animals/${penKind}/revive`, {
+      method: 'POST',
+    }),
+  mineQuarry: (id: string) =>
+    request<MineQuarryResponse>(`/api/profiles/${id}/quarry/mine`, {
+      method: 'POST',
+    }),
+  upgradeTool: (id: string, toolKind: ToolKind) =>
+    request<UpgradeToolResponse>(`/api/profiles/${id}/forge/upgrade-tool`, {
+      method: 'POST',
+      body: JSON.stringify({ toolKind }),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

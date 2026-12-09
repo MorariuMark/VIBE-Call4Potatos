@@ -416,6 +416,7 @@ export interface DeliverTruckOrderResult {
   rewardBucks: number;
   rewardGold: number;
   rewardXp: number;
+  hotStreakBonus?: boolean;
 }
 
 export interface LoadBoatCrateResult {
