@@ -55,9 +55,14 @@ describe('MinigameRepository security and solvency enforcement', () => {
       const t0 = Date.UTC(2026, 0, 10, 12, 0, 0);
       const profile = farmRepo.createProfile('ScoreTester', t0);
 
-      expect(() => minigameRepo.startRound(profile.id, 'rain_catcher', t0)).toThrow(DomainError);
-      expect(() => minigameRepo.startRound(profile.id, 'well_pump', t0)).toThrow(DomainError);
+      expect(() => minigameRepo.startRound(profile.id, 'bucket_splash', t0)).toThrow(DomainError);
       expect(() => minigameRepo.startRound(profile.id, 'nonexistent', t0)).toThrow(DomainError);
+
+      // Verify S5.1 / S5.2 newly enabled minigames start cleanly
+      const rcStart = minigameRepo.startRound(profile.id, 'rain_catcher', t0);
+      expect(rcStart.gameId).toBe('rain_catcher');
+      const wpStart = minigameRepo.startRound(profile.id, 'well_pump', t0);
+      expect(wpStart.gameId).toBe('well_pump');
 
       const round = minigameRepo.startRound(profile.id, 'farm_memory', t0);
       expect(() => minigameRepo.completeRound(profile.id, round.roundId, -5, t0 + 10_000)).toThrow(
@@ -168,7 +173,7 @@ describe('MinigameRepository security and solvency enforcement', () => {
       const badStart = await app.inject({
         method: 'POST',
         url: `/api/profiles/${profileId}/minigames/start`,
-        payload: { gameId: 'rain_catcher' },
+        payload: { gameId: 'bucket_splash' },
       });
       expect(badStart.statusCode).toBe(400);
 

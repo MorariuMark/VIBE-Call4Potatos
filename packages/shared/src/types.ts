@@ -209,6 +209,8 @@ export interface SprinklerSnapshot {
 }
 
 export type PlayableMinigameId =
+  | 'rain_catcher'
+  | 'well_pump'
   | 'crow_scare'
   | 'whack_a_mole'
   | 'farm_memory'

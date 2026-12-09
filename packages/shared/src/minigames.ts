@@ -1,6 +1,8 @@
 import type { PlayableMinigameId } from './types.js';
 
 export const PLAYABLE_MINIGAME_IDS: readonly PlayableMinigameId[] = [
+  'rain_catcher',
+  'well_pump',
   'crow_scare',
   'whack_a_mole',
   'farm_memory',
@@ -18,6 +20,18 @@ export interface MinigameConfig {
 }
 
 export const MINIGAME_CONFIGS: Record<PlayableMinigameId, MinigameConfig> = {
+  rain_catcher: {
+    id: 'rain_catcher',
+    title: 'Rain Catcher',
+    minDurationSeconds: 5,
+    maxScore: 40,
+  },
+  well_pump: {
+    id: 'well_pump',
+    title: 'Well Pump Rhythm',
+    minDurationSeconds: 5,
+    maxScore: 40,
+  },
   crow_scare: {
     id: 'crow_scare',
     title: 'Crow Shooter',

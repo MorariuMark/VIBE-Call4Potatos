@@ -1,12 +1,11 @@
 import type { PlayableMinigameId } from '@valleyyield/shared';
 import { useEffect, useState } from 'react';
-import {
-  CrowShooterGame,
-  type MinigameRewardResult,
-} from '../minigames/crowShooter/CrowShooterGame.js';
+import { CrowShooterGame, type MinigameRewardResult } from '../minigames/crowShooter/CrowShooterGame.js';
 import { WhackAMoleGame } from '../minigames/whackAMole/WhackAMoleGame.js';
 import { FarmMemoryGame } from '../minigames/farmMemory/FarmMemoryGame.js';
 import { CropCrushGame } from '../minigames/cropCrush/CropCrushGame.js';
+import { RainCatcherGame } from '../minigames/rainCatcher/RainCatcherGame.js';
+import { WellPumpGame } from '../minigames/wellPump/WellPumpGame.js';
 
 interface WellMinigameModalProps {
   waterBalance: number;
@@ -35,11 +34,11 @@ interface MinigameThumb {
 const MINIGAME_THUMBS: MinigameThumb[] = [
   {
     id: 'rain_catcher',
+    playableId: 'rain_catcher',
     title: 'Rain Catcher',
-    tag: 'Coming Phase 5',
-    reward: 'Coming Soon',
+    tag: '10s Reflex',
+    reward: '+0.55–0.75 W',
     gradient: 'from-[#2864b8] to-[#4fa8ff]',
-    comingSoon: true,
     icon: (
       <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
         <rect x="6" y="4" width="2" height="4" fill="#b8ebff" />
@@ -53,11 +52,11 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
   },
   {
     id: 'well_pump',
+    playableId: 'well_pump',
     title: 'Well Pump Rhythm',
-    tag: 'Coming Phase 5',
-    reward: 'Coming Soon',
+    tag: '10s Timing',
+    reward: '+0.55–0.75 W',
     gradient: 'from-[#1f528c] to-[#3c8ce0]',
-    comingSoon: true,
     icon: (
       <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
         <rect x="10" y="4" width="4" height="14" fill="#8e95a1" />
@@ -150,22 +149,6 @@ const MINIGAME_THUMBS: MinigameThumb[] = [
       </svg>
     ),
   },
-  {
-    id: 'bucket_splash',
-    title: 'Bucket Splash',
-    tag: 'Coming Soon',
-    reward: 'Coming Soon',
-    gradient: 'from-[#22709e] to-[#4bc4e8]',
-    comingSoon: true,
-    icon: (
-      <svg className="w-11 h-11" viewBox="0 0 24 24" shapeRendering="crispEdges">
-        <rect x="8" y="4" width="8" height="3" fill="#593a24" />
-        <rect x="6" y="7" width="12" height="11" fill="#6384b0" />
-        <rect x="8" y="9" width="8" height="4" fill="#9be4ff" />
-        <rect x="4" y="19" width="16" height="2" fill="#dff4ff" />
-      </svg>
-    ),
-  },
 ];
 
 export function WellMinigameModal({
@@ -182,11 +165,14 @@ export function WellMinigameModal({
   const [startingGameId, setStartingGameId] = useState<PlayableMinigameId | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
+  const isRainCatcher = activeGameId === 'rain_catcher';
+  const isWellPump = activeGameId === 'well_pump';
   const isCrowShooter = activeGameId === 'crow_scare';
   const isWhackAMole = activeGameId === 'whack_a_mole';
   const isFarmMemory = activeGameId === 'farm_memory';
   const isCropCrush = activeGameId === 'crop_crush';
-  const isPlayableMinigame = isCrowShooter || isWhackAMole || isFarmMemory || isCropCrush;
+  const isPlayableMinigame =
+    isRainCatcher || isWellPump || isCrowShooter || isWhackAMole || isFarmMemory || isCropCrush;
 
   useEffect(() => {
     if (!nextAvailableAtMs || nextAvailableAtMs <= Date.now()) {
@@ -243,19 +229,35 @@ export function WellMinigameModal({
         <div className="rounded-md bg-gradient-to-r from-[#1c4b82] via-[#2864b8] to-[#1c4b82] border-2 border-[#122d52] p-2.5 flex items-center justify-between gap-2 text-[#eef8ff] shadow-inner">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-lg bg-[#12335e] border-2 border-[#7dc7ff] flex items-center justify-center text-lg">
-              {isCrowShooter ? '🎯' : isWhackAMole ? '🔨' : isFarmMemory ? '🃏' : isCropCrush ? '🍓' : '💧'}
+              {isRainCatcher
+                ? '⛈️'
+                : isWellPump
+                  ? '⛲'
+                  : isCrowShooter
+                    ? '🎯'
+                    : isWhackAMole
+                      ? '🔨'
+                      : isFarmMemory
+                        ? '🃏'
+                        : isCropCrush
+                          ? '🍓'
+                          : '💧'}
             </div>
             <div>
               <div className="pixel-font text-xs sm:text-sm font-bold tracking-wide">
-                {isCrowShooter
-                  ? 'CROW SHOOTER — PUMPKIN DEFENSE'
-                  : isWhackAMole
-                    ? 'WHACK-A-MOLE — GARDEN DEFENSE'
-                    : isFarmMemory
-                      ? 'FARM MEMORY — BARN TABLE MATCH'
-                      : isCropCrush
-                        ? 'CROP CRUSH — HARVEST MATCH-3'
-                        : 'WATER WELL MINI-GAMES'}
+                {isRainCatcher
+                  ? 'RAIN CATCHER — STORM BUCKET'
+                  : isWellPump
+                    ? 'WELL PUMP RHYTHM — PRESSURE GAUGE'
+                    : isCrowShooter
+                      ? 'CROW SHOOTER — PUMPKIN DEFENSE'
+                      : isWhackAMole
+                        ? 'WHACK-A-MOLE — GARDEN DEFENSE'
+                        : isFarmMemory
+                          ? 'FARM MEMORY — BARN TABLE MATCH'
+                          : isCropCrush
+                            ? 'CROP CRUSH — HARVEST MATCH-3'
+                            : 'WATER WELL MINI-GAMES'}
               </div>
               <div data-testid="well-cap-status" className="text-[11px] text-[#b8e2ff]">
                 Balance: <span className="font-bold text-white">{waterBalance.toFixed(2)} W</span> • Cap:{' '}
@@ -281,7 +283,29 @@ export function WellMinigameModal({
         </div>
 
         {/* Body: Playable Mini-Game OR Thumbnails Grid */}
-        {isCrowShooter ? (
+        {isRainCatcher ? (
+          <RainCatcherGame
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('rain_catcher')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
+          />
+        ) : isWellPump ? (
+          <WellPumpGame
+            onBackToWell={() => {
+              setActiveGameId(null);
+              setActiveRoundId(null);
+            }}
+            onStartNewRound={() => handleLaunchGame('well_pump')}
+            cooldownSeconds={cooldownSeconds}
+            capReached={capReached}
+            onFinishRound={handleFinishActiveRound}
+          />
+        ) : isCrowShooter ? (
           <CrowShooterGame
             onBackToWell={() => {
               setActiveGameId(null);
