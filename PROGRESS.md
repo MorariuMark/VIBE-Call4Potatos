@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S5.5
+## Next Task: S6.1
 
 ## Current Status
-- **Active Phase:** Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
+- **Active Phase:** Sprint 6 — Living Valley
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-4-complete`
+- **Last Verified Commit:** `sprint-5-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -75,7 +75,7 @@
 - [x] S5.2 Well Pump Rhythm (10s timing + tests + E2E)
 - [x] S5.3 Stub `AdProvider`, geo/RPM scaling & 2× post-game video token
 - [x] S5.4 Server-authoritative 20× Rainstorm Boost (`effectiveElapsed`, 3D rain, HUD timer)
-- [ ] S5.5 Minigame meta (personal bests, daily bonus, featured game) & Bug Bash 5 (`sprint-5-complete`)
+- [x] S5.5 Minigame meta (personal bests, daily bonus, featured game) & Bug Bash 5 (`sprint-5-complete`)
 
 ### Sprint 6 — Living Valley
 - [ ] S6.1 Decor shop + Farm Beauty score + Scarecrow protection

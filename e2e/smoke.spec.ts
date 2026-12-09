@@ -102,8 +102,8 @@ test.describe('Phase 0 Smoke & Bug Sweep', () => {
       await page.getByTestId('open-well-btn').click();
       await expect(page.getByTestId('well-minigame-modal')).toBeVisible();
       await expect(page.getByTestId('well-cap-status')).toContainText('0 / 15 Today');
-      await expect(page.getByTestId('well-thumb-rain_catcher')).toBeDisabled();
-      await expect(page.getByTestId('well-thumb-well_pump')).toBeDisabled();
+      await expect(page.getByTestId('well-thumb-rain_catcher')).toBeEnabled();
+      await expect(page.getByTestId('well-thumb-well_pump')).toBeEnabled();
       if (i < 4) {
         await page.getByTestId('close-well-modal-btn').click();
         await expect(page.getByTestId('well-minigame-modal')).toBeHidden();
