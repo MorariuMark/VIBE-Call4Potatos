@@ -5,6 +5,8 @@ import {
   TILE_SIZE,
   getRotatedFootprint,
   gridToWorld,
+  type AnimalPenKind,
+  type AnimalPenSnapshot,
   type CropId,
   type PlacementRecord,
   type PlotCropStage,
@@ -51,6 +53,7 @@ export interface WorldRefs {
   ) => void;
   setForestTreeStanding: (treeId: string, standing: boolean) => void;
   setBarnRepaired: (repaired: boolean) => void;
+  syncAnimalPens: (pens: AnimalPenSnapshot[]) => void;
   syncPlacements: (placements: PlacementRecord[]) => void;
   movePlacementMesh: (placement: PlacementRecord) => void;
   setEditGridVisible: (unlockedZones: ZoneId[], visible: boolean) => void;
@@ -1386,6 +1389,73 @@ export function buildValleyWorld(
   addFenceLine(20.0, -6.0, 20.0, 4.0, 8);
   addFenceLine(8.0, 4.0, 20.0, 4.0, 10);
 
+  // Pasture Animals group inside Repaired Barn paddock (x: 9.5..18.5, z: -4.5..2.5)
+  const pastureGroup = new THREE.Group();
+  worldGroup.add(pastureGroup);
+  const animalBodyGeo = new THREE.BoxGeometry(0.56, 0.42, 0.72);
+  const animalHeadGeo = new THREE.BoxGeometry(0.32, 0.3, 0.32);
+  const animalMats: Record<AnimalPenKind | 'dormant', THREE.MeshToonMaterial> = {
+    chicken_coop: toonMat({ color: 0xfff3d1 }),
+    pig_pen: toonMat({ color: 0xffa6be }),
+    sheep_pasture: toonMat({ color: 0xf4f5f7 }),
+    cow_stall: toonMat({ color: 0x453429 }),
+    dormant: toonMat({ color: 0x8f8378 }),
+  };
+  let lastAnimalSignature = '';
+  const roamingAnimals: Array<{
+    group: THREE.Group;
+    baseX: number;
+    baseZ: number;
+    phase: number;
+    dormant: boolean;
+  }> = [];
+
+  const syncAnimalPens = (pens: AnimalPenSnapshot[]) => {
+    const built = pens.filter((p) => p.built && p.animalCount > 0);
+    const sig = built.map((p) => `${p.kind}:${p.animalCount}:${p.status === 'dormant' ? 'd' : 'a'}`).join('|');
+    if (sig === lastAnimalSignature) return;
+    lastAnimalSignature = sig;
+
+    while (pastureGroup.children.length > 0) {
+      pastureGroup.remove(pastureGroup.children[0]);
+    }
+    roamingAnimals.length = 0;
+
+    let idx = 0;
+    for (const pen of built) {
+      const dormant = pen.status === 'dormant';
+      const mat = dormant ? animalMats.dormant : animalMats[pen.kind];
+      const scale = pen.kind === 'chicken_coop' ? 0.68 : pen.kind === 'cow_stall' ? 1.25 : 0.95;
+      for (let i = 0; i < pen.animalCount; i++) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(animalBodyGeo, mat);
+        body.position.y = 0.28;
+        body.castShadow = true;
+        g.add(body);
+        const head = new THREE.Mesh(animalHeadGeo, mat);
+        head.position.set(0, 0.48, 0.38);
+        head.castShadow = true;
+        g.add(head);
+        g.scale.setScalar(scale);
+
+        const col = idx % 5;
+        const row = Math.floor(idx / 5);
+        const baseX = 9.8 + col * 1.9;
+        const baseZ = -4.2 + row * 1.65;
+        g.position.set(baseX, 0, baseZ);
+        pastureGroup.add(g);
+        roamingAnimals.push({
+          group: g,
+          baseX,
+          baseZ,
+          phase: idx * 1.37,
+          dormant,
+        });
+        idx += 1;
+      }
+    }
+  };
+
   // =========================================================================
   // 7. CRAFTING & SMELTING PATIO (Framing Homestead)
   // =========================================================================
@@ -2287,6 +2357,20 @@ export function buildValleyWorld(
       l.mesh.rotation.x = Math.sin(t * 2.8 + l.phase) * 0.22;
     }
 
+    for (const animal of roamingAnimals) {
+      if (animal.dormant) {
+        animal.group.position.y = 0;
+        continue;
+      }
+      animal.group.position.x = animal.baseX + Math.sin(t * 0.65 + animal.phase) * 0.55;
+      animal.group.position.z = animal.baseZ + Math.cos(t * 0.5 + animal.phase) * 0.45;
+      animal.group.position.y = Math.abs(Math.sin(t * 3.1 + animal.phase)) * 0.09;
+      animal.group.rotation.y = Math.atan2(
+        Math.cos(t * 0.65 + animal.phase),
+        -Math.sin(t * 0.5 + animal.phase),
+      );
+    }
+
     // GPU vertex shader evaluates wheat sway from uWindTime without CPU matrix rebuilds
     wheatWindUniform.value = t;
 
@@ -2697,6 +2781,8 @@ export function buildValleyWorld(
       cropCornCobGeo,
       cropPumpkinGeo,
       cropPumpkinStemGeo,
+      animalBodyGeo,
+      animalHeadGeo,
     ]);
     const disposedMats = new Set<THREE.Material>([
       leafDarkMat,
@@ -2705,6 +2791,7 @@ export function buildValleyWorld(
       seedMoundMat,
       modDewMat,
       ...Object.values(matureCropMats),
+      ...Object.values(animalMats),
     ]);
     for (const g of disposedGeos) g.dispose();
     for (const m of disposedMats) m.dispose();
@@ -2790,6 +2877,7 @@ export function buildValleyWorld(
     setPlotStage,
     setForestTreeStanding,
     setBarnRepaired,
+    syncAnimalPens,
     syncPlacements,
     movePlacementMesh,
     setEditGridVisible,

@@ -244,6 +244,18 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
 
     CREATE INDEX IF NOT EXISTS idx_production_jobs_profile_active
       ON production_jobs(profile_id, collected_at_ms);
+
+    CREATE TABLE IF NOT EXISTS animal_pens (
+      profile_id TEXT NOT NULL,
+      pen_kind TEXT NOT NULL,
+      animal_count INTEGER NOT NULL DEFAULT 3,
+      status TEXT NOT NULL DEFAULT 'idle',
+      fed_at_ms INTEGER,
+      ready_at_ms INTEGER,
+      dormant_at_ms INTEGER,
+      PRIMARY KEY (profile_id, pen_kind),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
   `);
 
   const profileCols = new Set(

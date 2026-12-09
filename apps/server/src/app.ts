@@ -1,7 +1,9 @@
 import cors from '@fastify/cors';
 import {
+  ANIMAL_PEN_DEFS,
   BUILDING_DEFS,
   TILE_SIZE,
+  type AnimalPenKind,
   type BuildingKind,
   type DevPatchProfileRequest,
   type UpdateAutoFarmRequest,
@@ -11,6 +13,7 @@ import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
+import { AnimalRepository } from './repositories/AnimalRepository.js';
 import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
 import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
@@ -42,6 +45,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const rainBarrelRepo = new RainBarrelRepository(db, repo, runtime);
   const questRepo = new QuestRepository(db, repo, runtime);
   const productionRepo = new ProductionRepository(db, repo, runtime);
+  const animalRepo = new AnimalRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -398,6 +402,46 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const { id, jobId } = req.params as { id: string; jobId: string };
     const cleanJobId = assertNonEmptyString(jobId, 'jobId', 128);
     return productionRepo.collectJob(id, cleanJobId);
+  });
+
+  app.post('/api/profiles/:id/animals/:penKind/build', async (req) => {
+    const { id, penKind } = req.params as { id: string; penKind: string };
+    if (!(penKind in ANIMAL_PEN_DEFS)) {
+      throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
+    }
+    return { profile: animalRepo.buildPen(id, penKind as AnimalPenKind) };
+  });
+
+  app.post('/api/profiles/:id/animals/:penKind/buy-animal', async (req) => {
+    const { id, penKind } = req.params as { id: string; penKind: string };
+    if (!(penKind in ANIMAL_PEN_DEFS)) {
+      throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
+    }
+    return { profile: animalRepo.buyAnimal(id, penKind as AnimalPenKind) };
+  });
+
+  app.post('/api/profiles/:id/animals/:penKind/feed', async (req) => {
+    const { id, penKind } = req.params as { id: string; penKind: string };
+    if (!(penKind in ANIMAL_PEN_DEFS)) {
+      throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
+    }
+    return { profile: animalRepo.feedPen(id, penKind as AnimalPenKind) };
+  });
+
+  app.post('/api/profiles/:id/animals/:penKind/collect', async (req) => {
+    const { id, penKind } = req.params as { id: string; penKind: string };
+    if (!(penKind in ANIMAL_PEN_DEFS)) {
+      throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
+    }
+    return animalRepo.collectPen(id, penKind as AnimalPenKind);
+  });
+
+  app.post('/api/profiles/:id/animals/:penKind/revive', async (req) => {
+    const { id, penKind } = req.params as { id: string; penKind: string };
+    if (!(penKind in ANIMAL_PEN_DEFS)) {
+      throw new DomainError(400, 'INVALID_PEN', `Unknown animal pen: ${penKind}`);
+    }
+    return { profile: animalRepo.revivePen(id, penKind as AnimalPenKind) };
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

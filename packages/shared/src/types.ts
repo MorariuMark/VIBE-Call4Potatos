@@ -255,6 +255,7 @@ export interface ProfileSnapshot {
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
+  animalPens: AnimalPenSnapshot[];
   serverTimeMs: number;
 }
 
@@ -271,6 +272,20 @@ export type AnimalPenKind = 'chicken_coop' | 'pig_pen' | 'sheep_pasture' | 'cow_
 export type ToolKind = 'hoe' | 'can' | 'axe';
 
 export type ProductionJobStatus = 'queued' | 'in_progress' | 'ready';
+
+export type AnimalPenStatus = 'idle' | 'producing' | 'ready' | 'dormant';
+
+export interface AnimalPenSnapshot {
+  kind: AnimalPenKind;
+  built: boolean;
+  animalCount: number;
+  maxAnimals: number;
+  status: AnimalPenStatus;
+  fedAtMs: number | null;
+  readyAtMs: number | null;
+  dormantAtMs: number | null;
+  remainingSeconds: number;
+}
 
 export interface ProductionJobSnapshot {
   id: string;

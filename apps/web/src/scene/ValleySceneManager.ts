@@ -7,6 +7,7 @@ import {
   gridToWorld,
   isPlacementInsideZone,
   worldToGrid,
+  type AnimalPenSnapshot,
   type CameraPresetId,
   type CropId,
   type PlacementRecord,
@@ -757,6 +758,10 @@ export class ValleySceneManager {
 
   setBarnRepaired(repaired: boolean): void {
     this.world.setBarnRepaired(repaired);
+  }
+
+  setAnimalPensState(pens: AnimalPenSnapshot[]): void {
+    this.world.syncAnimalPens(pens);
   }
 
   performFarmerAction(

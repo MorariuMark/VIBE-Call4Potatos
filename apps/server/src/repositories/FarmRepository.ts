@@ -66,6 +66,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { emitGameEventInTx, loadQuestStateSnapshot } from './QuestRepository.js';
+import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import {
   mintGoldWithCapInTx,
@@ -156,6 +157,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM unlocked_cosmetics WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM production_jobs WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM production_buildings WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM animal_pens WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -336,6 +338,7 @@ export class FarmRepository {
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
+      animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs),
       serverTimeMs: nowMs,
     };
   }
@@ -1910,6 +1913,15 @@ export class FarmRepository {
              WHERE profile_id = ? AND collected_at_ms IS NULL`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE animal_pens
+             SET fed_at_ms = CASE WHEN fed_at_ms IS NOT NULL THEN fed_at_ms - ? ELSE NULL END,
+                 ready_at_ms = CASE WHEN ready_at_ms IS NOT NULL THEN ready_at_ms - ? ELSE NULL END,
+                 dormant_at_ms = CASE WHEN dormant_at_ms IS NOT NULL THEN dormant_at_ms - ? ELSE NULL END
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, shiftMs, shiftMs, profileId);
       }
     });
 

@@ -222,6 +222,7 @@ export function App() {
       mgr.setForestTreeStanding(tree.treeId, tree.isStanding);
     }
     mgr.setBarnRepaired(snap.barnRepaired);
+    mgr.setAnimalPensState(snap.animalPens);
 
     const activeOrder = snap.truckOrders.find((o) => o.status === 'loading');
     let truckRatio = 0;
