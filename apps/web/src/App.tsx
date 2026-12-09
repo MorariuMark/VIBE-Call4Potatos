@@ -54,6 +54,7 @@ import { HomesteadHubModal } from './components/HomesteadHubModal.js';
 import { Hotbar, toolIdToCropId } from './components/Hotbar.js';
 import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
+import { OfflineSummaryModal } from './components/OfflineSummaryModal.js';
 import { OrderBoardModal } from './components/OrderBoardModal.js';
 import { PlotResourceModal } from './components/PlotResourceModal.js';
 import { ProductionModal, type ProductionHubTab } from './components/ProductionModal.js';
@@ -2556,6 +2557,20 @@ export function App() {
                   applySnapshot(res.profile);
                   audioRef.current?.playUiClick();
                   showToast('Visitor departed; a new neighbor is on the way!');
+                });
+              }}
+            />
+          )}
+
+          {profile && profile.offlineSummary && !editMode && !wellModalOpen && !devModalOpen && (
+            <OfflineSummaryModal
+              summary={profile.offlineSummary}
+              busy={busy}
+              onAcknowledge={() => {
+                void runAction(async () => {
+                  const res = await apiClient.ackOfflineSummary(profile.id);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
                 });
               }}
             />

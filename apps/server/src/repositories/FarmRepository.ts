@@ -33,6 +33,7 @@ import {
   calculateOrderRewards,
   calculateShedCapacity,
   calculateShedUsed,
+  computeOfflineSummary,
   doesSprinklerCoverPlot,
   evaluatePlotState,
   evaluateQuarryStatus,
@@ -335,6 +336,14 @@ export class FarmRepository {
       backedWaterSpent,
       goldMintedTotal,
     }).remainingGoldBudget;
+    const buildings = loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows);
+    const animalPens = loadAnimalPensSnapshot(this.db, profileId, nowMs, boostWindows);
+    const orchardTrees = loadOrchardTreesSnapshot(this.db, profileId, nowMs, boostWindows);
+    const roadsideStand = loadRoadsideStandSnapshot(this.db, profileId, nowMs);
+    const lastSeenAtMs =
+      p.last_seen_at_ms !== null && p.last_seen_at_ms !== undefined
+        ? Number(p.last_seen_at_ms)
+        : Number(p.created_at_ms ?? nowMs);
 
     return {
       id: String(p.id),
@@ -379,7 +388,7 @@ export class FarmRepository {
       rainstormBoost: evaluateRainstormBoostStatus(boostWindows, nowMs),
       farmBeauty: calculateFarmBeauty(placements),
       visitors: syncAndLoadVisitors(this.db, profileId, level, nowMs, this.runtime),
-      roadsideStand: loadRoadsideStandSnapshot(this.db, profileId, nowMs),
+      roadsideStand,
       worldEvent: syncAndLoadActiveWorldEvent(
         this.db,
         profileId,
@@ -387,11 +396,23 @@ export class FarmRepository {
         nowMs,
         this.runtime,
       ),
+      offlineSummary: computeOfflineSummary(
+        {
+          plots,
+          buildings,
+          animalPens,
+          orchardTrees,
+          roadsideStand,
+          rainBarrel,
+        },
+        lastSeenAtMs,
+        nowMs,
+      ),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
-      buildings: loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows),
-      animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs, boostWindows),
-      orchardTrees: loadOrchardTreesSnapshot(this.db, profileId, nowMs, boostWindows),
+      buildings,
+      animalPens,
+      orchardTrees,
       tools: {
         hoeTier: Number(p.hoe_tier ?? 1),
         canTier: Number(p.can_tier ?? 1),
@@ -2053,8 +2074,29 @@ export class FarmRepository {
       if (patch.triggerWorldEvent) {
         triggerWorldEventInTx(this.db, profileId, patch.triggerWorldEvent, nowMs, this.runtime);
       }
+
+      if (patch.simulateOfflineSeconds !== undefined && patch.simulateOfflineSeconds > 0) {
+        const shiftOfflineMs = Math.floor(patch.simulateOfflineSeconds * 1000);
+        this.db
+          .prepare(
+            `UPDATE profiles
+             SET last_seen_at_ms = COALESCE(last_seen_at_ms, created_at_ms) - ?
+             WHERE id = ?`,
+          )
+          .run(shiftOfflineMs, profileId);
+      }
     });
 
+    return this.getProfileSnapshot(profileId, nowMs);
+  }
+
+  acknowledgeOfflineSummary(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
+    runImmediateTransaction(this.db, () => {
+      this.requireProfileRow(profileId);
+      this.db
+        .prepare('UPDATE profiles SET last_seen_at_ms = ?, updated_at_ms = ? WHERE id = ?')
+        .run(nowMs, nowMs, profileId);
+    });
     return this.getProfileSnapshot(profileId, nowMs);
   }
 
@@ -2741,8 +2783,8 @@ export class FarmRepository {
           id, name, xp, level, water, backed_water_balance, backed_water_spent,
           farm_bucks, harvest_gold, gold_minted_total, pending_gold,
           wood, shed_tier, barn_repaired, rain_barrel_tier, rain_barrel_collected_at_ms,
-          created_at_ms, updated_at_ms
-        ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0, 0, ?, 1, 0, 1, ?, ?, ?)`,
+          created_at_ms, updated_at_ms, last_seen_at_ms
+        ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0, 0, ?, 1, 0, 1, ?, ?, ?, ?)`,
       )
       .run(
         profileId,
@@ -2753,6 +2795,7 @@ export class FarmRepository {
         STARTER_RESOURCES.farmBucks,
         STARTER_RESOURCES.harvestGold,
         STARTER_RESOURCES.wood,
+        nowMs,
         nowMs,
         nowMs,
         nowMs,

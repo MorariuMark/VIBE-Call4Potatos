@@ -344,6 +344,10 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ offerId }),
     }),
+  ackOfflineSummary: (id: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/offline-summary/ack`, {
+      method: 'POST',
+    }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {
       method: 'PATCH',

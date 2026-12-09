@@ -454,6 +454,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return livingValleyRepo.buyMerchantOffer(id, eventId, offerId);
   });
 
+  app.post('/api/profiles/:id/offline-summary/ack', async (req) => {
+    const { id } = req.params as { id: string };
+    return { profile: repo.acknowledgeOfflineSummary(id) };
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

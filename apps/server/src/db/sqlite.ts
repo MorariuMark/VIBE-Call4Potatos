@@ -397,6 +397,10 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   if (!profileCols.has('geo_tier')) {
     db.exec("ALTER TABLE profiles ADD COLUMN geo_tier TEXT NOT NULL DEFAULT 'tier1';");
   }
+  if (!profileCols.has('last_seen_at_ms')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN last_seen_at_ms INTEGER;');
+    db.exec('UPDATE profiles SET last_seen_at_ms = created_at_ms WHERE last_seen_at_ms IS NULL;');
+  }
 
   const mgCols = new Set(
     (db.prepare('PRAGMA table_info(minigame_rounds)').all() as Array<{ name: string }>).map(

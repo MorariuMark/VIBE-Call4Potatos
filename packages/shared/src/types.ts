@@ -399,6 +399,7 @@ export interface ProfileSnapshot {
   visitors: VillagerVisitorSnapshot[];
   roadsideStand: RoadsideListingSnapshot[];
   worldEvent: WorldEventSnapshot | null;
+  offlineSummary: OfflineSummarySnapshot | null;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -668,6 +669,20 @@ export interface PlotBatchResponse {
   failedCount: number;
 }
 
+export interface OfflineSummarySnapshot {
+  awaySeconds: number;
+  cropsMatured: number;
+  cropsWithered: number;
+  productionReady: number;
+  animalsReady: number;
+  animalsDormant: number;
+  orchardReady: number;
+  standSoldCount: number;
+  standSoldBucks: number;
+  rainBarrelStoredWater: number;
+  rainBarrelCapacity: number;
+}
+
 export interface DevPatchProfileRequest {
   water?: number;
   farmBucks?: number;
@@ -680,6 +695,7 @@ export interface DevPatchProfileRequest {
   wheatSeeds?: number;
   crops?: Partial<Record<CropId, number>>;
   fastForwardSeconds?: number;
+  simulateOfflineSeconds?: number;
   geoTier?: GeoRpmTier;
   triggerWorldEvent?: WorldEventType;
 }
