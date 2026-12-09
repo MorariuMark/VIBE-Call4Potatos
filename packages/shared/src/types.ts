@@ -223,10 +223,42 @@ export interface StartMinigameResponse {
   minDurationSeconds: number;
 }
 
+export type GeoRpmTier = 'tier1' | 'tier2' | 'tier3';
+
+export type AdPurpose = 'minigame_2x' | 'rainstorm_boost';
+
+export interface MinigameMetaSnapshot {
+  geoTier: GeoRpmTier;
+  featuredGameId: PlayableMinigameId;
+  firstPlayBonusAvailable: boolean;
+  personalBests: Partial<Record<PlayableMinigameId, number>>;
+}
+
+export interface StartAdResponse {
+  token: string;
+  purpose: AdPurpose;
+  provider: string;
+  watchSeconds: number;
+  issuedAtMs: number;
+}
+
+export interface Claim2xVideoResponse {
+  profile: ProfileSnapshot;
+  bonusWaterGained: number;
+}
+
 export interface CompleteMinigameResponse {
   profile: ProfileSnapshot;
+  roundId: string;
   waterGained: number;
   bucksGained: number;
+  baseBucks: number;
+  firstPlayBonusBucks: number;
+  featuredBonusBucks: number;
+  geoTier: GeoRpmTier;
+  personalBest: number;
+  isNewBest: boolean;
+  canClaim2xVideo: boolean;
 }
 
 export interface ProfileSnapshot {
@@ -263,6 +295,7 @@ export interface ProfileSnapshot {
   minigameRoundsToday: number;
   minigameDailyCap: number;
   nextMinigameAvailableAtMs: number | null;
+  minigameMeta: MinigameMetaSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -544,6 +577,7 @@ export interface DevPatchProfileRequest {
   wheatSeeds?: number;
   crops?: Partial<Record<CropId, number>>;
   fastForwardSeconds?: number;
+  geoTier?: GeoRpmTier;
 }
 
 export interface SeedStack {

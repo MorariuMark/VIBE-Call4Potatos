@@ -4,6 +4,7 @@ import {
   BUILDING_DEFS,
   ORCHARD_TREE_DEFS,
   TILE_SIZE,
+  type AdPurpose,
   type AnimalPenKind,
   type BuildingKind,
   type DevPatchProfileRequest,
@@ -14,6 +15,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
 import { openSqliteDatabase } from './db/sqlite.js';
+import { StubAdProvider } from './repositories/AdProvider.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { AnimalRepository } from './repositories/AnimalRepository.js';
@@ -53,6 +55,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const animalRepo = new AnimalRepository(db, repo, runtime);
   const workshopRepo = new WorkshopRepository(db, repo, runtime);
   const orchardRepo = new OrchardRepository(db, repo, runtime);
+  const adProvider = new StubAdProvider(db, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -348,6 +351,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       score = assertNonNegativeFinite(body.score, 'score', 100_000);
     }
     return minigameRepo.completeRound(id, roundId, score);
+  });
+
+  app.post('/api/profiles/:id/ads/start', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { purpose?: unknown; roundId?: unknown };
+    const purpose = assertNonEmptyString(body.purpose, 'purpose', 32);
+    if (purpose !== 'minigame_2x' && purpose !== 'rainstorm_boost') {
+      throw new DomainError(400, 'INVALID_AD_PURPOSE', `Unknown ad purpose: ${purpose}`);
+    }
+    const roundId =
+      body.roundId === undefined ? undefined : assertNonEmptyString(body.roundId, 'roundId', 128);
+    return adProvider.issueVideoToken(id, purpose as AdPurpose, roundId);
+  });
+
+  app.post('/api/profiles/:id/ads/claim-2x', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { roundId?: unknown; adToken?: unknown };
+    const roundId = assertNonEmptyString(body.roundId, 'roundId', 128);
+    const adToken = assertNonEmptyString(body.adToken, 'adToken', 128);
+    return minigameRepo.claim2xVideoBonus(id, roundId, adToken, adProvider);
   });
 
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {

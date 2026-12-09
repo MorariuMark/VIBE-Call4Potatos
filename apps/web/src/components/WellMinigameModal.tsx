@@ -1,4 +1,10 @@
-import type { PlayableMinigameId } from '@valleyyield/shared';
+import {
+  GEO_RPM_WATER_CAPS,
+  type AdPurpose,
+  type MinigameMetaSnapshot,
+  type PlayableMinigameId,
+  type StartAdResponse,
+} from '@valleyyield/shared';
 import { useEffect, useState } from 'react';
 import { CrowShooterGame, type MinigameRewardResult } from '../minigames/crowShooter/CrowShooterGame.js';
 import { WhackAMoleGame } from '../minigames/whackAMole/WhackAMoleGame.js';
@@ -6,18 +12,27 @@ import { FarmMemoryGame } from '../minigames/farmMemory/FarmMemoryGame.js';
 import { CropCrushGame } from '../minigames/cropCrush/CropCrushGame.js';
 import { RainCatcherGame } from '../minigames/rainCatcher/RainCatcherGame.js';
 import { WellPumpGame } from '../minigames/wellPump/WellPumpGame.js';
+import { StubAdOverlay } from './StubAdOverlay.js';
+
+export interface WellMinigameRewardResult extends MinigameRewardResult {
+  roundId: string;
+  canClaim2xVideo: boolean;
+}
 
 interface WellMinigameModalProps {
   waterBalance: number;
   roundsToday: number;
   dailyCap: number;
   nextAvailableAtMs: number | null;
+  minigameMeta: MinigameMetaSnapshot;
   onClose: () => void;
   onStartMinigame: (gameId: PlayableMinigameId) => Promise<string | null>;
   onCompleteMinigame: (
     roundId: string,
     score?: number,
-  ) => Promise<MinigameRewardResult | null>;
+  ) => Promise<WellMinigameRewardResult | null>;
+  onStartAd?: (purpose: AdPurpose, roundId?: string) => Promise<StartAdResponse | null>;
+  onClaim2xVideo?: (roundId: string, adToken: string) => Promise<number | null>;
 }
 
 interface MinigameThumb {
@@ -156,14 +171,24 @@ export function WellMinigameModal({
   roundsToday,
   dailyCap,
   nextAvailableAtMs,
+  minigameMeta,
   onClose,
   onStartMinigame,
   onCompleteMinigame,
+  onStartAd,
+  onClaim2xVideo,
 }: WellMinigameModalProps) {
   const [activeGameId, setActiveGameId] = useState<PlayableMinigameId | null>(null);
   const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
   const [startingGameId, setStartingGameId] = useState<PlayableMinigameId | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [lastCompleted, setLastCompleted] = useState<{
+    roundId: string;
+    waterGained: number;
+    claimed2x: boolean;
+  } | null>(null);
+  const [activeAd, setActiveAd] = useState<StartAdResponse | null>(null);
+  const [claimingAd, setClaimingAd] = useState(false);
 
   const isRainCatcher = activeGameId === 'rain_catcher';
   const isWellPump = activeGameId === 'well_pump';
@@ -202,6 +227,7 @@ export function WellMinigameModal({
     try {
       const roundId = await onStartMinigame(gameId);
       if (!roundId) return false;
+      setLastCompleted(null);
       setActiveRoundId(roundId);
       setActiveGameId(gameId);
       return true;
@@ -212,8 +238,43 @@ export function WellMinigameModal({
 
   const handleFinishActiveRound = async (score: number): Promise<MinigameRewardResult | null> => {
     if (!activeRoundId) return null;
-    return onCompleteMinigame(activeRoundId, score);
+    const res = await onCompleteMinigame(activeRoundId, score);
+    if (res && res.canClaim2xVideo) {
+      setLastCompleted({
+        roundId: res.roundId,
+        waterGained: res.waterGained,
+        claimed2x: false,
+      });
+    }
+    return res;
   };
+
+  const handleTrigger2xAd = async () => {
+    if (!lastCompleted || !onStartAd || claimingAd) return;
+    setClaimingAd(true);
+    try {
+      const started = await onStartAd('minigame_2x', lastCompleted.roundId);
+      if (started) setActiveAd(started);
+    } finally {
+      setClaimingAd(false);
+    }
+  };
+
+  const handleClaimActiveAd = async () => {
+    if (!activeAd || !onClaim2xVideo || !lastCompleted || claimingAd) return;
+    setClaimingAd(true);
+    try {
+      const bonus = await onClaim2xVideo(lastCompleted.roundId, activeAd.token);
+      if (bonus !== null) {
+        setLastCompleted((prev) => (prev ? { ...prev, claimed2x: true } : null));
+        setActiveAd(null);
+      }
+    } finally {
+      setClaimingAd(false);
+    }
+  };
+
+  const maxCapLabel = GEO_RPM_WATER_CAPS[minigameMeta.geoTier].toFixed(2);
 
   return (
     <div
@@ -259,13 +320,29 @@ export function WellMinigameModal({
                             ? 'CROP CRUSH — HARVEST MATCH-3'
                             : 'WATER WELL MINI-GAMES'}
               </div>
-              <div data-testid="well-cap-status" className="text-[11px] text-[#b8e2ff]">
-                Balance: <span className="font-bold text-white">{waterBalance.toFixed(2)} W</span> • Cap:{' '}
-                <span className="font-bold text-white">
-                  {roundsToday} / {dailyCap} Today
+              <div data-testid="well-cap-status" className="text-[11px] text-[#b8e2ff] flex flex-wrap gap-x-2">
+                <span>
+                  Balance: <span className="font-bold text-white">{waterBalance.toFixed(2)} W</span>
                 </span>
+                <span>
+                  • Cap:{' '}
+                  <span className="font-bold text-white">
+                    {roundsToday} / {dailyCap} Today
+                  </span>
+                </span>
+                <span data-testid="well-geo-tier" className="text-[#9be4ff]">
+                  • {minigameMeta.geoTier.toUpperCase()} Cap ≤ {maxCapLabel}W
+                </span>
+                {minigameMeta.firstPlayBonusAvailable && (
+                  <span
+                    data-testid="well-first-play-bonus"
+                    className="text-[#fde047] font-bold"
+                  >
+                    • 🎁 First Play +15 B!
+                  </span>
+                )}
                 {cooldownSeconds > 0 && (
-                  <span data-testid="well-cooldown-status" className="ml-2 text-[#ffd54f] font-bold">
+                  <span data-testid="well-cooldown-status" className="text-[#ffd54f] font-bold">
                     • Cooldown: {cooldownSeconds}s
                   </span>
                 )}
@@ -354,6 +431,8 @@ export function WellMinigameModal({
             {MINIGAME_THUMBS.map((game) => {
               const playableId = game.playableId;
               const isDisabled = Boolean(game.comingSoon || !playableId || blocked);
+              const isFeatured = playableId === minigameMeta.featuredGameId;
+              const bestScore = playableId ? (minigameMeta.personalBests[playableId] ?? 0) : 0;
               return (
                 <button
                   key={game.id}
@@ -364,7 +443,9 @@ export function WellMinigameModal({
                     if (!playableId || isDisabled) return;
                     void handleLaunchGame(playableId);
                   }}
-                  className={`group text-left rounded-lg border-2 border-[#6b3a1b] overflow-hidden shadow flex flex-col transition-transform ${
+                  className={`group text-left rounded-lg border-2 overflow-hidden shadow flex flex-col transition-transform ${
+                    isFeatured ? 'border-[#d99b1e]' : 'border-[#6b3a1b]'
+                  } ${
                     game.comingSoon
                       ? 'bg-[#e6d7be] opacity-70 cursor-not-allowed'
                       : isDisabled
@@ -378,6 +459,14 @@ export function WellMinigameModal({
                     <div className="transform transition-transform group-hover:scale-110">
                       {game.icon}
                     </div>
+                    {isFeatured && (
+                      <span
+                        data-testid={`well-featured-badge-${game.id}`}
+                        className="pixel-font absolute top-1.5 left-1.5 text-[8.5px] px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#3d210f] font-bold shadow"
+                      >
+                        ⭐ FEATURED +5B
+                      </span>
+                    )}
                     <span className="pixel-font absolute top-1.5 right-1.5 text-[8.5px] px-1.5 py-0.5 rounded bg-[#14233b]/85 text-[#9be4ff] border border-[#7dc7ff]/50">
                       {game.tag}
                     </span>
@@ -388,7 +477,7 @@ export function WellMinigameModal({
                         {game.title}
                       </div>
                       <div className="text-[10.5px] text-[#2864b8] font-semibold">
-                        {game.reward}
+                        ≤{maxCapLabel} W {bestScore > 0 ? `• 🏆 Best ${bestScore}` : ''}
                       </div>
                     </div>
                     <span
@@ -412,7 +501,34 @@ export function WellMinigameModal({
             })}
           </div>
         )}
+
+        {lastCompleted && !lastCompleted.claimed2x && onStartAd && onClaim2xVideo && (
+          <div className="rounded bg-[#fff8dc] border-2 border-[#d99b1e] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#78350f]">
+              💧 Round complete: +{lastCompleted.waterGained.toFixed(2)} W
+            </span>
+            <button
+              type="button"
+              data-testid="claim-2x-video-btn"
+              disabled={claimingAd}
+              onClick={() => void handleTrigger2xAd()}
+              className="zone-chip active pixel-font px-3 py-1 text-[10.5px] font-bold disabled:opacity-40"
+            >
+              📺 Watch 5s Ad for 2× Water
+            </button>
+          </div>
+        )}
       </div>
+
+      {activeAd && (
+        <StubAdOverlay
+          title="2× Backed Water Video Bonus"
+          watchSeconds={activeAd.watchSeconds}
+          busy={claimingAd}
+          onClaim={() => void handleClaimActiveAd()}
+          onCancel={() => setActiveAd(null)}
+        />
+      )}
     </div>
   );
 }

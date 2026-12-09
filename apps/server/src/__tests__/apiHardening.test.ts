@@ -75,6 +75,11 @@ describe('API input hardening (P0.3)', () => {
         // Orchard plant
         { label: 'orchard plant missing treeKind', method: 'POST', url: `/api/profiles/${profileId}/orchard/plant`, payload: {} },
         { label: 'orchard plant invalid treeKind', method: 'POST', url: `/api/profiles/${profileId}/orchard/plant`, payload: { treeKind: 'palm' } },
+        // Ads & 2x
+        { label: 'ads start missing purpose', method: 'POST', url: `/api/profiles/${profileId}/ads/start`, payload: {} },
+        { label: 'ads start invalid purpose', method: 'POST', url: `/api/profiles/${profileId}/ads/start`, payload: { purpose: 'free_money' } },
+        { label: 'ads start minigame_2x missing roundId', method: 'POST', url: `/api/profiles/${profileId}/ads/start`, payload: { purpose: 'minigame_2x' } },
+        { label: 'ads claim-2x empty adToken', method: 'POST', url: `/api/profiles/${profileId}/ads/claim-2x`, payload: { roundId: 'r1', adToken: '' } },
       ];
 
       for (const c of invalidCases) {

@@ -1,11 +1,14 @@
 import type {
+  AdPurpose,
   AutoFarmRunResult,
   AnimalPenKind,
   BuildingKind,
+  Claim2xVideoResponse,
   CompleteMinigameResponse,
   CropId,
   DeliverTruckOrderResult,
   DevPatchProfileRequest,
+  HarvestOrchardResponse,
   HarvestPlotResult,
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
@@ -14,10 +17,10 @@ import type {
   PlantOrchardResponse,
   PlotBatchAction,
   PlotBatchResponse,
-  HarvestOrchardResponse,
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
+  StartAdResponse,
   StartMinigameResponse,
   ToolKind,
   UpdateAutoFarmRequest,
@@ -275,6 +278,16 @@ export const apiClient = {
   harvestOrchardTree: (id: string, treeId: string) =>
     request<HarvestOrchardResponse>(`/api/profiles/${id}/orchard/${treeId}/harvest`, {
       method: 'POST',
+    }),
+  startAdVideo: (id: string, purpose: AdPurpose, roundId?: string) =>
+    request<StartAdResponse>(`/api/profiles/${id}/ads/start`, {
+      method: 'POST',
+      body: JSON.stringify(roundId ? { purpose, roundId } : { purpose }),
+    }),
+  claim2xVideoBonus: (id: string, roundId: string, adToken: string) =>
+    request<Claim2xVideoResponse>(`/api/profiles/${id}/ads/claim-2x`, {
+      method: 'POST',
+      body: JSON.stringify({ roundId, adToken }),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

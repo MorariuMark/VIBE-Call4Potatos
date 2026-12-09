@@ -47,6 +47,7 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       rain_barrel_tier INTEGER NOT NULL DEFAULT 1,
       rain_barrel_collected_at_ms INTEGER NOT NULL DEFAULT 0,
       tutorial_skipped INTEGER NOT NULL DEFAULT 0,
+      geo_tier TEXT NOT NULL DEFAULT 'tier1',
       hoe_tier INTEGER NOT NULL DEFAULT 1,
       can_tier INTEGER NOT NULL DEFAULT 1,
       axe_tier INTEGER NOT NULL DEFAULT 1,
@@ -175,6 +176,19 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       score INTEGER,
       water_gained REAL NOT NULL DEFAULT 0,
       bucks_gained INTEGER NOT NULL DEFAULT 0,
+      double_claimed INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS ad_video_tokens (
+      token TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      round_id TEXT,
+      signature TEXT NOT NULL,
+      issued_at_ms INTEGER NOT NULL,
+      min_watch_seconds INTEGER NOT NULL DEFAULT 5,
+      consumed_at_ms INTEGER,
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
 
@@ -322,6 +336,18 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('order_streak')) {
     db.exec('ALTER TABLE profiles ADD COLUMN order_streak INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('geo_tier')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN geo_tier TEXT NOT NULL DEFAULT 'tier1';");
+  }
+
+  const mgCols = new Set(
+    (db.prepare('PRAGMA table_info(minigame_rounds)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (!mgCols.has('double_claimed')) {
+    db.exec('ALTER TABLE minigame_rounds ADD COLUMN double_claimed INTEGER NOT NULL DEFAULT 0;');
   }
 
   const sprinklerCols = new Set(

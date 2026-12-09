@@ -1912,6 +1912,7 @@ export function App() {
               roundsToday={profile.minigameRoundsToday}
               dailyCap={profile.minigameDailyCap}
               nextAvailableAtMs={profile.nextMinigameAvailableAtMs}
+              minigameMeta={profile.minigameMeta}
               onClose={() => setWellModalOpen(false)}
               onStartMinigame={async (gameId) => {
                 try {
@@ -1935,10 +1936,45 @@ export function App() {
                   pushFloatingReward(`+${res.waterGained.toFixed(2)} W`, 'water', 46, 40);
                   pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 56, 44);
                   managerRef.current?.performFarmerAction('well', 'water', true);
-                  showToast(`Well Mini-Game: +${res.waterGained.toFixed(2)} W & +${res.bucksGained} B!`);
-                  return { waterGained: res.waterGained, bucksGained: res.bucksGained };
+                  const extras = [
+                    res.firstPlayBonusBucks > 0 ? `+${res.firstPlayBonusBucks} First Play!` : '',
+                    res.featuredBonusBucks > 0 ? `+${res.featuredBonusBucks} Featured!` : '',
+                    res.isNewBest ? '🏆 New Best!' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  showToast(
+                    `Well Mini-Game: +${res.waterGained.toFixed(2)} W & +${res.bucksGained} B! ${extras}`.trim(),
+                  );
+                  return {
+                    roundId: res.roundId,
+                    waterGained: res.waterGained,
+                    bucksGained: res.bucksGained,
+                    canClaim2xVideo: res.canClaim2xVideo,
+                  };
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : 'Failed to credit mini-game');
+                  return null;
+                }
+              }}
+              onStartAd={async (purpose, roundId) => {
+                try {
+                  return await apiClient.startAdVideo(profile.id, purpose, roundId);
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Could not start rewarded ad');
+                  return null;
+                }
+              }}
+              onClaim2xVideo={async (roundId, adToken) => {
+                try {
+                  const res = await apiClient.claim2xVideoBonus(profile.id, roundId, adToken);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  pushFloatingReward(`+${res.bonusWaterGained.toFixed(2)} W (2×)`, 'water', 48, 38);
+                  showToast(`2× Video Bonus: +${res.bonusWaterGained.toFixed(2)} Backed Water!`);
+                  return res.bonusWaterGained;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : '2× ad reward failed');
                   return null;
                 }
               }}

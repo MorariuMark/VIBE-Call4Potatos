@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S5.3
+## Next Task: S5.4
 
 ## Current Status
 - **Active Phase:** Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
@@ -73,7 +73,7 @@
 ### Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
 - [x] S5.1 Rain Catcher (10s reflex + tests + E2E)
 - [x] S5.2 Well Pump Rhythm (10s timing + tests + E2E)
-- [ ] S5.3 Stub `AdProvider`, geo/RPM scaling & 2× post-game video token
+- [x] S5.3 Stub `AdProvider`, geo/RPM scaling & 2× post-game video token
 - [ ] S5.4 Server-authoritative 20× Rainstorm Boost (`effectiveElapsed`, 3D rain, HUD timer)
 - [ ] S5.5 Minigame meta (personal bests, daily bonus, featured game) & Bug Bash 5 (`sprint-5-complete`)
 

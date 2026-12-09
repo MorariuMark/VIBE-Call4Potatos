@@ -1,7 +1,13 @@
-import { MINIGAME_COOLDOWN_SECONDS, MINIGAME_DAILY_CAP } from '@valleyyield/shared';
+import {
+  GEO_RPM_WATER_CAPS,
+  MINIGAME_COOLDOWN_SECONDS,
+  MINIGAME_DAILY_CAP,
+  getDailyFeaturedMinigameId,
+} from '@valleyyield/shared';
 import { describe, expect, it } from 'vitest';
 import { buildServer } from '../app.js';
 import { openSqliteDatabase } from '../db/sqlite.js';
+import { StubAdProvider } from '../repositories/AdProvider.js';
 import { DomainError, FarmRepository } from '../repositories/FarmRepository.js';
 import { MinigameRepository } from '../repositories/MinigameRepository.js';
 
@@ -27,7 +33,13 @@ describe('MinigameRepository security and solvency enforcement', () => {
       // Valid completion after min duration
       const completed = minigameRepo.completeRound(profile.id, started.roundId, 15, t0 + 6000);
       expect(completed.waterGained).toBe(0.7);
-      expect(completed.bucksGained).toBe(10);
+      expect(completed.baseBucks).toBe(10);
+      expect(completed.firstPlayBonusBucks).toBe(15);
+      expect(completed.bucksGained).toBe(
+        10 + completed.firstPlayBonusBucks + completed.featuredBonusBucks,
+      );
+      expect(completed.personalBest).toBe(15);
+      expect(completed.isNewBest).toBe(true);
       expect(completed.profile.water).toBe(startWater + 0.7);
       expect(completed.profile.minigameRoundsToday).toBe(1);
       expect(completed.profile.nextMinigameAvailableAtMs).toBe(
@@ -75,7 +87,8 @@ describe('MinigameRepository security and solvency enforcement', () => {
       const huge = minigameRepo.completeRound(profile.id, round.roundId, 9999, t0 + 10_000);
       expect(huge.waterGained).toBe(0.75);
       expect(huge.waterGained).toBeLessThanOrEqual(0.8);
-      expect(huge.bucksGained).toBe(12);
+      expect(huge.baseBucks).toBe(12);
+      expect(huge.personalBest).toBe(40);
     } finally {
       db.close();
     }
@@ -202,6 +215,60 @@ describe('MinigameRepository security and solvency enforcement', () => {
       expect(tooFast.json().error).toBe('MINIGAME_TOO_FAST');
     } finally {
       await app.close();
+    }
+  });
+
+  it('enforces Geo/RPM tier water caps, 2x video token verification, first-play & featured bonuses (S5.3/S5.5)', () => {
+    const db = openSqliteDatabase(':memory:');
+    try {
+      const t0 = Date.UTC(2026, 2, 10, 14, 0, 0);
+      const farmRepo = new FarmRepository(db);
+      const minigameRepo = new MinigameRepository(db, farmRepo);
+      const adProvider = new StubAdProvider(db);
+
+      const featuredId = getDailyFeaturedMinigameId(t0);
+      const nonFeaturedId = featuredId === 'crow_scare' ? 'well_pump' : 'crow_scare';
+
+      // Tier 2 & Tier 3 caps enforced
+      for (const tier of ['tier1', 'tier2', 'tier3'] as const) {
+        const prof = farmRepo.createProfile(`Geo_${tier}`, t0);
+        farmRepo.devPatchProfile(prof.id, { geoTier: tier }, t0);
+        const r = minigameRepo.startRound(prof.id, featuredId, t0);
+        const res = minigameRepo.completeRound(prof.id, r.roundId, 40, t0 + 10_000);
+        expect(res.geoTier).toBe(tier);
+        expect(res.waterGained).toBeLessThanOrEqual(GEO_RPM_WATER_CAPS[tier]);
+        expect(res.firstPlayBonusBucks).toBe(15);
+        expect(res.featuredBonusBucks).toBe(5);
+        expect(res.profile.minigameMeta.personalBests[featuredId]).toBe(40);
+        expect(res.profile.minigameMeta.firstPlayBonusAvailable).toBe(false);
+
+        // 2x Ad token verification: reject immediate claim (< 5s)
+        const adStart = adProvider.issueVideoToken(prof.id, 'minigame_2x', r.roundId, t0 + 11_000);
+        expect(() =>
+          minigameRepo.claim2xVideoBonus(prof.id, r.roundId, adStart.token, adProvider, t0 + 12_000),
+        ).toThrowError(/5s minimum/);
+
+        // Valid claim after 5s watch grants bonusWater <= tier cap and rejects replay
+        const doubled = minigameRepo.claim2xVideoBonus(
+          prof.id,
+          r.roundId,
+          adStart.token,
+          adProvider,
+          t0 + 17_000,
+        );
+        expect(doubled.bonusWaterGained).toBeCloseTo(res.waterGained, 4);
+        expect(() =>
+          minigameRepo.claim2xVideoBonus(prof.id, r.roundId, adStart.token, adProvider, t0 + 18_000),
+        ).toThrowError(/already claimed/i);
+
+        // Second round same day skips first-play bonus & skips featured bonus on non-featured game
+        const r2 = minigameRepo.startRound(prof.id, nonFeaturedId, t0 + 80_000);
+        const res2 = minigameRepo.completeRound(prof.id, r2.roundId, 20, t0 + 90_000);
+        expect(res2.firstPlayBonusBucks).toBe(0);
+        expect(res2.featuredBonusBucks).toBe(0);
+      }
+    } finally {
+      db.close();
     }
   });
 });

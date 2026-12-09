@@ -1,16 +1,25 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  FEATURED_GAME_BUCKS_BONUS,
+  FIRST_PLAY_DAILY_BUCKS_BONUS,
+  GEO_RPM_WATER_CAPS,
   MINIGAME_CONFIGS,
   MINIGAME_COOLDOWN_SECONDS,
   MINIGAME_DAILY_CAP,
+  calculateMinigameWaterReward,
+  getDailyFeaturedMinigameId,
   getUtcDayBoundsMs,
   isPlayableMinigameId,
+  normalizeGeoRpmTier,
+  type Claim2xVideoResponse,
   type CompleteMinigameResponse,
+  type GeoRpmTier,
   type ProfileSnapshot,
   type StartMinigameResponse,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
+import type { AdProvider } from './AdProvider.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 import { emitGameEventInTx } from './QuestRepository.js';
 import { creditBackedWaterInTx } from './solvency.js';
@@ -133,11 +142,17 @@ export class MinigameRepository {
 
     let waterGained = 0;
     let bucksGained = 0;
+    let baseBucks = 0;
+    let firstPlayBonusBucks = 0;
+    let featuredBonusBucks = 0;
+    let geoTier: GeoRpmTier = 'tier1';
+    let personalBest = 0;
+    let isNewBest = false;
 
     runImmediateTransaction(this.db, () => {
       const profile = this.db
-        .prepare('SELECT id, water FROM profiles WHERE id = ?')
-        .get(profileId) as { id?: string; water?: number } | undefined;
+        .prepare('SELECT id, water, geo_tier FROM profiles WHERE id = ?')
+        .get(profileId) as { id?: string; water?: number; geo_tier?: string } | undefined;
       if (!profile) {
         throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
       }
@@ -202,12 +217,24 @@ export class MinigameRepository {
 
       const clampedScore =
         score !== undefined ? Math.max(0, Math.min(cfg.maxScore, Math.floor(score))) : undefined;
-      waterGained =
-        clampedScore !== undefined
-          ? round4(0.55 + Math.min(0.2, clampedScore * 0.01))
-          : 0.6;
-      bucksGained =
-        clampedScore !== undefined ? 5 + Math.min(7, Math.floor(clampedScore / 3)) : 5;
+      geoTier = normalizeGeoRpmTier(profile.geo_tier);
+      waterGained = calculateMinigameWaterReward(score, cfg.maxScore, geoTier);
+      baseBucks = clampedScore !== undefined ? 5 + Math.min(7, Math.floor(clampedScore / 3)) : 5;
+      firstPlayBonusBucks = status.roundsToday === 0 ? FIRST_PLAY_DAILY_BUCKS_BONUS : 0;
+      const featuredId = getDailyFeaturedMinigameId(nowMs);
+      featuredBonusBucks = round.game_id === featuredId ? FEATURED_GAME_BUCKS_BONUS : 0;
+      bucksGained = baseBucks + firstPlayBonusBucks + featuredBonusBucks;
+
+      const bestRow = this.db
+        .prepare(
+          `SELECT MAX(score) AS best
+           FROM minigame_rounds
+           WHERE profile_id = ? AND game_id = ? AND score IS NOT NULL`,
+        )
+        .get(profileId, round.game_id) as { best?: number | null } | undefined;
+      const prevBest = bestRow?.best !== null && bestRow?.best !== undefined ? Number(bestRow.best) : 0;
+      isNewBest = clampedScore !== undefined && clampedScore > prevBest;
+      personalBest = clampedScore !== undefined ? Math.max(prevBest, clampedScore) : prevBest;
 
       creditBackedWaterInTx(this.db, profileId, waterGained, nowMs);
       this.db
@@ -238,11 +265,15 @@ export class MinigameRepository {
           bucksGained,
           0,
           0,
-          JSON.stringify(
-            clampedScore !== undefined
-              ? { roundId, gameId: round.game_id, score: clampedScore }
-              : { roundId, gameId: round.game_id },
-          ),
+          JSON.stringify({
+            roundId,
+            gameId: round.game_id,
+            geoTier,
+            baseBucks,
+            firstPlayBonusBucks,
+            featuredBonusBucks,
+            ...(clampedScore !== undefined ? { score: clampedScore } : {}),
+          }),
           nowMs,
         );
       emitGameEventInTx(this.db, profileId, 'minigame_complete', 1, nowMs);
@@ -251,8 +282,90 @@ export class MinigameRepository {
     const snapshot: ProfileSnapshot = this.farmRepo.getProfileSnapshot(profileId, nowMs);
     return {
       profile: snapshot,
+      roundId,
       waterGained,
       bucksGained,
+      baseBucks,
+      firstPlayBonusBucks,
+      featuredBonusBucks,
+      geoTier,
+      personalBest,
+      isNewBest,
+      canClaim2xVideo: true,
+    };
+  }
+
+  claim2xVideoBonus(
+    profileId: string,
+    roundId: string,
+    adToken: string,
+    adProvider: AdProvider,
+    nowMs = this.runtime.now(),
+  ): Claim2xVideoResponse {
+    let bonusWaterGained = 0;
+
+    runImmediateTransaction(this.db, () => {
+      const profile = this.db
+        .prepare('SELECT id, geo_tier FROM profiles WHERE id = ?')
+        .get(profileId) as { id?: string; geo_tier?: string } | undefined;
+      if (!profile) {
+        throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+      }
+
+      const round = this.db
+        .prepare(
+          `SELECT id, game_id, water_gained, completed_at_ms, double_claimed
+           FROM minigame_rounds
+           WHERE id = ? AND profile_id = ?`,
+        )
+        .get(roundId, profileId) as
+        | {
+            id: string;
+            game_id: string;
+            water_gained: number;
+            completed_at_ms: number | null;
+            double_claimed: number;
+          }
+        | undefined;
+      if (!round) {
+        throw new DomainError(404, 'MINIGAME_ROUND_NOT_FOUND', 'Mini-game round not found');
+      }
+      if (round.completed_at_ms === null) {
+        throw new DomainError(409, 'MINIGAME_ROUND_NOT_COMPLETED', 'Complete mini-game first');
+      }
+      if (Number(round.double_claimed) !== 0) {
+        throw new DomainError(409, 'AD_2X_ALREADY_CLAIMED', '2× video reward already claimed for this round');
+      }
+
+      adProvider.verifyAndConsumeTokenInTx(profileId, adToken, 'minigame_2x', roundId, nowMs);
+
+      const geoTier = normalizeGeoRpmTier(profile.geo_tier);
+      bonusWaterGained = round4(
+        Math.min(Number(round.water_gained), GEO_RPM_WATER_CAPS[geoTier]),
+      );
+      creditBackedWaterInTx(this.db, profileId, bonusWaterGained, nowMs);
+      this.db
+        .prepare('UPDATE minigame_rounds SET double_claimed = 1 WHERE id = ? AND profile_id = ?')
+        .run(roundId, profileId);
+
+      this.db
+        .prepare(
+          `INSERT INTO ledger_events (
+            id, profile_id, event_type, water_delta, bucks_delta, gold_delta, wood_delta, metadata_json, created_at_ms
+          ) VALUES (?, ?, 'well_minigame_2x', ?, 0, 0, 0, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          bonusWaterGained,
+          JSON.stringify({ roundId, gameId: round.game_id, geoTier, provider: adProvider.providerId }),
+          nowMs,
+        );
+    });
+
+    return {
+      profile: this.farmRepo.getProfileSnapshot(profileId, nowMs),
+      bonusWaterGained,
     };
   }
 }

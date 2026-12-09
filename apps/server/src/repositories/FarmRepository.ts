@@ -38,6 +38,7 @@ import {
   footprintsOverlap,
   getAxeWoodBonus,
   getBoatCrateCount,
+  getDailyFeaturedMinigameId,
   getDirtPlotCostBucks,
   getHoeGoldenBonusPct,
   getItemBaseValues,
@@ -46,6 +47,7 @@ import {
   isPlacementInsideZone,
   levelForXp,
   nextLevelXpForLevel,
+  normalizeGeoRpmTier,
   xpFloorForLevel,
   type AnimalPenKind,
   type AutoFarmHarvestedDetail,
@@ -64,6 +66,7 @@ import {
   type OrderItemSpec,
   type PlacementKind,
   type PlacementRecord,
+  type PlayableMinigameId,
   type PlotSnapshot,
   type ProfileSnapshot,
   type ProfileSummary,
@@ -169,6 +172,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM production_buildings WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM animal_pens WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM orchard_trees WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM ad_video_tokens WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -346,6 +350,12 @@ export class FarmRepository {
       minigameRoundsToday: minigameStatus.roundsToday,
       minigameDailyCap: minigameStatus.dailyCap,
       nextMinigameAvailableAtMs: minigameStatus.nextAvailableAtMs,
+      minigameMeta: {
+        geoTier: normalizeGeoRpmTier(p.geo_tier ? String(p.geo_tier) : undefined),
+        featuredGameId: getDailyFeaturedMinigameId(nowMs),
+        firstPlayBonusAvailable: minigameStatus.roundsToday === 0,
+        personalBests: this.loadPersonalBests(profileId),
+      },
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
@@ -1835,12 +1845,16 @@ export class FarmRepository {
           : Number(p.shed_tier);
       const barnRepaired =
         patch.barnRepaired !== undefined ? (patch.barnRepaired ? 1 : 0) : Number(p.barn_repaired);
+      const geoTier =
+        patch.geoTier !== undefined
+          ? normalizeGeoRpmTier(patch.geoTier)
+          : normalizeGeoRpmTier(p.geo_tier ? String(p.geo_tier) : undefined);
 
       this.db
         .prepare(
           `UPDATE profiles
            SET water = ?, farm_bucks = ?, harvest_gold = ?, wood = ?, xp = ?, level = ?,
-               shed_tier = ?, barn_repaired = ?, updated_at_ms = ?
+               shed_tier = ?, barn_repaired = ?, geo_tier = ?, updated_at_ms = ?
            WHERE id = ?`,
         )
         .run(
@@ -1852,6 +1866,7 @@ export class FarmRepository {
           level,
           shedTier,
           barnRepaired,
+          geoTier,
           nowMs,
           profileId,
         );
@@ -2745,6 +2760,22 @@ export class FarmRepository {
       nextAvailableAtMs:
         cooldownUntilMs !== null && cooldownUntilMs > nowMs ? cooldownUntilMs : null,
     };
+  }
+
+  private loadPersonalBests(profileId: string): Partial<Record<PlayableMinigameId, number>> {
+    const rows = this.db
+      .prepare(
+        `SELECT game_id, MAX(score) AS best
+         FROM minigame_rounds
+         WHERE profile_id = ? AND score IS NOT NULL
+         GROUP BY game_id`,
+      )
+      .all(profileId) as Array<{ game_id: string; best: number }>;
+    const bests: Partial<Record<PlayableMinigameId, number>> = {};
+    for (const r of rows) {
+      bests[String(r.game_id) as PlayableMinigameId] = Number(r.best);
+    }
+    return bests;
   }
 
   private requireProfileRow(profileId: string): Record<string, unknown> {
