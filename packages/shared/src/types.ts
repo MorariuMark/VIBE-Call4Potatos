@@ -403,6 +403,7 @@ export interface ProfileSnapshot {
   harvestWheel: HarvestWheelSnapshot;
   mysteryCrate: MysteryCrateSnapshot;
   cosmetics: FarmerCosmeticsSnapshot;
+  monetization: MonetizationSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -836,4 +837,157 @@ export interface UpdateCosmeticsRequest {
 
 export interface UpdateCosmeticsResponse {
   profile: ProfileSnapshot;
+}
+
+export type OfferwallProviderId =
+  | 'torox'
+  | 'lootably'
+  | 'timewall'
+  | 'cpx_research'
+  | 'bitlabs';
+
+export type OfferwallProviderCategory = 'offerwall' | 'survey' | 'microtasks';
+
+export interface OfferwallProviderDef {
+  id: OfferwallProviderId;
+  name: string;
+  category: OfferwallProviderCategory;
+  waterPerUsd: number;
+  bonusBucksPerUsd: number;
+  description: string;
+}
+
+export interface OfferwallPostbackPayload {
+  provider: OfferwallProviderId;
+  profileId: string;
+  transactionId: string;
+  revenueUsd: number;
+  offerTitle?: string;
+  timestampMs: number;
+  signature: string;
+}
+
+export interface OfferwallPostbackRecord {
+  transactionId: string;
+  provider: OfferwallProviderId;
+  offerTitle: string;
+  revenueUsd: number;
+  waterCredited: number;
+  bucksBonus: number;
+  isPendingEligible: boolean;
+  createdAtMs: number;
+}
+
+export interface PendingGoldLotSnapshot {
+  id: string;
+  amountGold: number;
+  sourceTransactionId: string | null;
+  createdAtMs: number;
+  clearsAtMs: number;
+  remainingSeconds: number;
+}
+
+export type PayoutMethod =
+  | 'crypto_faucetpay'
+  | 'crypto_usdc_polygon'
+  | 'paypal'
+  | 'gift_card';
+
+export type WithdrawalStatus = 'pending_review' | 'approved' | 'rejected';
+
+export interface WithdrawalRecord {
+  id: string;
+  profileId: string;
+  method: PayoutMethod;
+  destination: string;
+  amountGold: number;
+  amountUsd: number;
+  status: WithdrawalStatus;
+  createdAtMs: number;
+  reviewedAtMs: number | null;
+  reviewNote: string | null;
+}
+
+export interface CircuitBreakerSnapshot {
+  revenue24hUsd: number;
+  withdrawals24hUsd: number;
+  maxWithdrawals24hUsd: number;
+  utilizationPct: number;
+  paused: boolean;
+  thresholdRatio: number;
+}
+
+export interface MonetizationSnapshot {
+  accountBound: boolean;
+  boundEmail: string | null;
+  providers: OfferwallProviderDef[];
+  recentPostbacks: OfferwallPostbackRecord[];
+  pendingGoldLots: PendingGoldLotSnapshot[];
+  withdrawals: WithdrawalRecord[];
+  circuitBreaker: CircuitBreakerSnapshot;
+}
+
+export interface OfferwallPostbackResponse {
+  profile: ProfileSnapshot;
+  postback: OfferwallPostbackRecord;
+}
+
+export interface SimulateOfferwallRequest {
+  provider: OfferwallProviderId;
+  revenueUsd: number;
+  offerTitle?: string;
+}
+
+export interface BindAccountRequest {
+  email: string;
+  password: string;
+}
+
+export interface BindAccountResponse {
+  profile: ProfileSnapshot;
+  email: string;
+}
+
+export interface AuthLoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthLoginResponse {
+  profileId: string;
+  email: string;
+  boundAtMs: number;
+}
+
+export interface ConvertGoldToBucksRequest {
+  amountGold: number;
+  source?: 'available' | 'pending';
+}
+
+export interface ConvertGoldToBucksResponse {
+  profile: ProfileSnapshot;
+  goldConverted: number;
+  bucksGained: number;
+}
+
+export interface RequestWithdrawalRequest {
+  method: PayoutMethod;
+  destination: string;
+  amountGold: number;
+  idempotencyKey?: string;
+}
+
+export interface RequestWithdrawalResponse {
+  profile: ProfileSnapshot;
+  withdrawal: WithdrawalRecord;
+}
+
+export interface AdminReviewWithdrawalRequest {
+  decision: 'approve' | 'reject';
+  note?: string;
+}
+
+export interface AdminReviewWithdrawalResponse {
+  withdrawal: WithdrawalRecord;
+  circuitBreaker: CircuitBreakerSnapshot;
 }

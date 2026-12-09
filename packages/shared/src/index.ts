@@ -10,3 +10,4 @@ export * from './minigames.js';
 export * from './quests.js';
 export * from './livingValley.js';
 export * from './retention.js';
+export * from './monetization.js';

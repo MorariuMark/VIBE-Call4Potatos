@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S8.1
+## Next Task: S8.2
 
 ## Current Status
 - **Active Phase:** Sprint 8 — Monetization & Payout Rails (Stubs)
@@ -93,7 +93,7 @@
 - [x] S7.5 Sprint 7 Bug Bash (`sprint-7-complete`)
 
 ### Sprint 8 — Monetization & Payout Rails (Stubs)
-- [ ] S8.1 Offerwall/survey adapters + mock S2S (`HMAC` + `transaction_id` dedupe + `pending_gold`)
+- [x] S8.1 Offerwall/survey adapters + mock S2S (`HMAC` + `transaction_id` dedupe + `pending_gold`)
 - [ ] S8.2 Local account binding (`crypto.scrypt`)
 - [ ] S8.3 Cashout UI + withdrawal ledger + admin review + 24h circuit breaker
 - [ ] S8.4 Sprint 8 Bug Bash + full solvency sim (`sprint-8-complete`)

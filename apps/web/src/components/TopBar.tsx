@@ -23,6 +23,7 @@ interface TopBarProps {
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenVisitors: () => void;
+  onOpenVault: () => void;
   onOpenAutoFarm: () => void;
   onOpenWoodpile: () => void;
   onOpenDevModal: () => void;
@@ -82,6 +83,7 @@ export function TopBar({
   onOpenBoatDock,
   onOpenVisitors,
   onOpenAutoFarm,
+  onOpenVault,
   onOpenWoodpile,
   onOpenDevModal,
   onToggleEditMode,
@@ -233,15 +235,18 @@ export function TopBar({
             {profile.farmBucks} B
           </span>
         </div>
-        <div
-          className={`wood-inner px-1.5 py-0.5 flex items-center gap-1 ${pop.gold ? 'hud-pop' : ''}`}
-          title="Harvest Gold (Hard)"
+        <button
+          type="button"
+          data-testid="open-vault-btn"
+          onClick={onOpenVault}
+          className={`wood-inner px-1.5 py-0.5 flex items-center gap-1 hover:brightness-105 cursor-pointer ${pop.gold ? 'hud-pop' : ''}`}
+          title="Open Valley Vault (Offerwalls, Account & Cashout)"
         >
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#ffd447] border border-[#995c14]" />
           <span data-testid="hud-gold" className="pixel-font text-[#73420a] font-bold">
             {profile.harvestGold.toFixed(2)} HG
           </span>
-        </div>
+        </button>
         <button
           type="button"
           data-testid="hud-shed-btn"

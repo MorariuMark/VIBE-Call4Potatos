@@ -279,6 +279,53 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_crate_openings_profile
       ON crate_openings(profile_id, opened_at_ms);
 
+    CREATE TABLE IF NOT EXISTS offerwall_postbacks (
+      transaction_id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      offer_title TEXT NOT NULL DEFAULT '',
+      revenue_usd REAL NOT NULL,
+      water_credited REAL NOT NULL,
+      bucks_bonus INTEGER NOT NULL DEFAULT 0,
+      is_pending_eligible INTEGER NOT NULL DEFAULT 0,
+      created_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_offerwall_postbacks_profile
+      ON offerwall_postbacks(profile_id, created_at_ms);
+
+    CREATE TABLE IF NOT EXISTS pending_gold_lots (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      amount_gold REAL NOT NULL,
+      source_transaction_id TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at_ms INTEGER NOT NULL,
+      clears_at_ms INTEGER NOT NULL,
+      cleared_at_ms INTEGER,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_pending_gold_lots_profile
+      ON pending_gold_lots(profile_id, status, clears_at_ms);
+
+    CREATE TABLE IF NOT EXISTS revenue_events (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      revenue_usd REAL NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_revenue_events_time
+      ON revenue_events(created_at_ms);
+
+    CREATE INDEX IF NOT EXISTS idx_revenue_events_profile
+      ON revenue_events(profile_id, created_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,
@@ -439,6 +486,12 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
   }
   if (!profileCols.has('farm_sign_text')) {
     db.exec("ALTER TABLE profiles ADD COLUMN farm_sign_text TEXT NOT NULL DEFAULT 'Valley Homestead';");
+  }
+  if (!profileCols.has('pending_backed_water')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN pending_backed_water REAL NOT NULL DEFAULT 0;');
+  }
+  if (!profileCols.has('pending_gold_budget_water')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN pending_gold_budget_water REAL NOT NULL DEFAULT 0;');
   }
 
   const mgCols = new Set(

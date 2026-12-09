@@ -86,11 +86,13 @@ import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
+import { loadMonetizationSnapshot } from './MonetizationRepository.js';
 import {
   loadFarmerCosmeticsSnapshot,
   loadHarvestWheelSnapshot,
   loadMysteryCrateSnapshot,
 } from './RetentionRepository.js';
+import { syncPendingGoldLotsInTx } from './solvency.js';
 import {
   loadBeautyXpBonusPct,
   loadRoadsideStandSnapshot,
@@ -196,6 +198,9 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM world_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM wheel_spins WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM crate_openings WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM offerwall_postbacks WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM pending_gold_lots WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM revenue_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -213,6 +218,17 @@ export class FarmRepository {
   }
 
   getProfileSnapshot(profileId: string, nowMs = this.runtime.now()): ProfileSnapshot {
+    const duePending = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM pending_gold_lots
+         WHERE profile_id = ? AND status = 'pending' AND clears_at_ms <= ?`,
+      )
+      .get(profileId, nowMs) as { cnt?: number } | undefined;
+    if (Number(duePending?.cnt ?? 0) > 0) {
+      runImmediateTransaction(this.db, () => {
+        syncPendingGoldLotsInTx(this.db, profileId, nowMs);
+      });
+    }
     const p = this.requireProfileRow(profileId);
 
     const zones = this.db
@@ -418,6 +434,7 @@ export class FarmRepository {
       harvestWheel: loadHarvestWheelSnapshot(this.db, profileId, nowMs),
       mysteryCrate: loadMysteryCrateSnapshot(this.db, profileId),
       cosmetics: loadFarmerCosmeticsSnapshot(this.db, profileId, level),
+      monetization: loadMonetizationSnapshot(this.db, profileId, nowMs),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings,
@@ -2083,6 +2100,20 @@ export class FarmRepository {
           .prepare(
             `UPDATE wheel_spins
              SET spun_at_ms = spun_at_ms - ?
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE pending_gold_lots
+             SET created_at_ms = created_at_ms - ?, clears_at_ms = clears_at_ms - ?
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE revenue_events
+             SET created_at_ms = created_at_ms - ?
              WHERE profile_id = ?`,
           )
           .run(shiftMs, profileId);

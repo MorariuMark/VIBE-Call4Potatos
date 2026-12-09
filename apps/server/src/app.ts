@@ -10,6 +10,7 @@ import {
   type DecorKind,
   type DevPatchProfileRequest,
   type HarvestWheelSpinMode,
+  type OfferwallProviderId,
   type OrchardTreeKind,
   type ToolKind,
   type UpdateAutoFarmRequest,
@@ -29,6 +30,10 @@ import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import { RainstormRepository } from './repositories/RainstormRepository.js';
 import { RetentionRepository } from './repositories/RetentionRepository.js';
 import { LivingValleyRepository } from './repositories/LivingValleyRepository.js';
+import {
+  MonetizationRepository,
+  isValidOfferwallProvider,
+} from './repositories/MonetizationRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
   assertCropId,
@@ -63,6 +68,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const rainstormRepo = new RainstormRepository(db, repo, runtime);
   const retentionRepo = new RetentionRepository(db, repo, runtime);
   const livingValleyRepo = new LivingValleyRepository(db, repo, runtime);
+  const monetizationRepo = new MonetizationRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
@@ -666,12 +672,66 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return repo.loadBoatCrate(id, idx);
   });
 
+  app.post('/api/webhooks/offerwall/:provider', async (req) => {
+    const { provider } = req.params as { provider: string };
+    if (!isValidOfferwallProvider(provider)) {
+      throw new DomainError(400, 'INVALID_PROVIDER', `Unknown offerwall provider: ${provider}`);
+    }
+    const body = (req.body ?? {}) as {
+      profileId?: unknown;
+      transactionId?: unknown;
+      revenueUsd?: unknown;
+      offerTitle?: unknown;
+      timestampMs?: unknown;
+      signature?: unknown;
+    };
+    const profileId = assertNonEmptyString(body.profileId, 'profileId', 128);
+    const transactionId = assertNonEmptyString(body.transactionId, 'transactionId', 128);
+    const revenueUsd = assertPositiveFinite(body.revenueUsd, 'revenueUsd', 500);
+    const timestampMs = assertPositiveInt(body.timestampMs, 'timestampMs', Number.MAX_SAFE_INTEGER);
+    const signature = assertNonEmptyString(body.signature, 'signature', 128);
+    const offerTitle =
+      body.offerTitle === undefined ? undefined : assertNonEmptyString(body.offerTitle, 'offerTitle', 80);
+
+    return monetizationRepo.processOfferwallPostback({
+      provider,
+      profileId,
+      transactionId,
+      revenueUsd,
+      offerTitle,
+      timestampMs,
+      signature,
+    });
+  });
+
   // Strict Dev Tools Guardrail: /api/dev/* completely absent unless devToolsEnabled === true
   if (options.devToolsEnabled) {
     app.patch('/api/dev/profiles/:id', async (req) => {
       const { id } = req.params as { id: string };
       const body = (req.body ?? {}) as DevPatchProfileRequest;
       return { profile: repo.devPatchProfile(id, body) };
+    });
+
+    app.post('/api/dev/profiles/:id/offerwall/simulate', async (req) => {
+      const { id } = req.params as { id: string };
+      const body = (req.body ?? {}) as {
+        provider?: unknown;
+        revenueUsd?: unknown;
+        offerTitle?: unknown;
+      };
+      const provider = assertNonEmptyString(body.provider, 'provider', 32);
+      if (!isValidOfferwallProvider(provider)) {
+        throw new DomainError(400, 'INVALID_PROVIDER', `Unknown offerwall provider: ${provider}`);
+      }
+      const revenueUsd = assertPositiveFinite(body.revenueUsd, 'revenueUsd', 500);
+      const offerTitle =
+        body.offerTitle === undefined ? undefined : assertNonEmptyString(body.offerTitle, 'offerTitle', 80);
+      return monetizationRepo.simulateDevOfferwallPostback(
+        id,
+        provider as OfferwallProviderId,
+        revenueUsd,
+        offerTitle,
+      );
     });
   }
 

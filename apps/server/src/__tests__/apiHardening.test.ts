@@ -92,6 +92,8 @@ describe('API input hardening (P0.3)', () => {
         { label: 'cosmetics equip empty body', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: {} },
         { label: 'cosmetics equip unknown hat', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: { hatId: 'hat_ufo' } },
         { label: 'cosmetics equip unknown shirt', method: 'POST', url: `/api/profiles/${profileId}/cosmetics/equip`, payload: { shirtId: 'shirt_ufo' } },
+        { label: 'offerwall webhook bad provider', method: 'POST', url: `/api/webhooks/offerwall/unknown_wall`, payload: { profileId, transactionId: 'tx1', revenueUsd: 1, timestampMs: Date.now(), signature: 'a'.repeat(64) } },
+        { label: 'offerwall webhook missing signature', method: 'POST', url: `/api/webhooks/offerwall/torox`, payload: { profileId, transactionId: 'tx1', revenueUsd: 1, timestampMs: Date.now() } },
       ];
 
       for (const c of invalidCases) {

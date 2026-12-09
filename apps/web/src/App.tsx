@@ -65,6 +65,7 @@ import { TopBar } from './components/TopBar.js';
 import { TutorialOverlay } from './components/TutorialOverlay.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { VillagersModal } from './components/VillagersModal.js';
+import { VaultModal } from './components/VaultModal.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
 import { WorldEventBanner } from './components/WorldEventBanner.js';
@@ -112,6 +113,7 @@ export function App() {
   const [orderBoardOpen, setOrderBoardOpen] = useState(false);
   const [boatDockOpen, setBoatDockOpen] = useState(false);
   const [visitorsModalOpen, setVisitorsModalOpen] = useState(false);
+  const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [productionTab, setProductionTab] = useState<ProductionHubTab | null>(null);
   const [animalBarnOpen, setAnimalBarnOpen] = useState(false);
   const [selectedSprinklerId, setSelectedSprinklerId] = useState<string | null>(null);
@@ -1802,6 +1804,7 @@ export function App() {
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenVisitors={() => setVisitorsModalOpen(true)}
+                onOpenVault={() => setVaultModalOpen(true)}
                 onOpenAutoFarm={() => {
                   setSelectedPlotId(null);
                   setWellModalOpen(false);
@@ -2619,6 +2622,30 @@ export function App() {
                   applySnapshot(res.profile);
                   audioRef.current?.playUiClick();
                   showToast('Visitor departed; a new neighbor is on the way!');
+                });
+              }}
+            />
+          )}
+
+          {profile && vaultModalOpen && (
+            <VaultModal
+              profile={profile}
+              devToolsEnabled={devToolsEnabled}
+              busy={busy}
+              onClose={() => setVaultModalOpen(false)}
+              onSimulateOfferwall={(provider, revenueUsd, offerTitle) => {
+                void runAction(async () => {
+                  const res = await apiClient.devSimulateOfferwall(profile.id, {
+                    provider,
+                    revenueUsd,
+                    offerTitle,
+                  });
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  pushFloatingReward(`+${res.postback.waterCredited} Backed W`, 'water', 50, 34);
+                  showToast(
+                    `Offerwall (${res.postback.provider}): +${res.postback.waterCredited} W & +${res.postback.bucksBonus} B!`,
+                  );
                 });
               }}
             />

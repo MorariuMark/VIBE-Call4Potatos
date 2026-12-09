@@ -21,6 +21,7 @@ import type {
   LayoutPlacementUpdate,
   LoadBoatCrateResult,
   MineQuarryResponse,
+  OfferwallPostbackResponse,
   OpenCrateResponse,
   OrchardTreeKind,
   PlantOrchardResponse,
@@ -29,6 +30,7 @@ import type {
   ProfileSnapshot,
   ProfileSummary,
   QuestReward,
+  SimulateOfferwallRequest,
   SpinWheelResponse,
   StartAdResponse,
   StartMinigameResponse,
@@ -371,5 +373,10 @@ export const apiClient = {
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+  devSimulateOfferwall: (id: string, body: SimulateOfferwallRequest) =>
+    request<OfferwallPostbackResponse>(`/api/dev/profiles/${id}/offerwall/simulate`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
 };
