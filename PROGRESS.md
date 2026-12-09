@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S6.6
+## Next Task: S7.1
 
 ## Current Status
-- **Active Phase:** Sprint 6 — Living Valley
+- **Active Phase:** Sprint 7 — Retention & Cozy Meta
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-5-complete`
+- **Last Verified Commit:** `sprint-6-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -83,7 +83,7 @@
 - [x] S6.3 Roadside stand (4 slots, deterministic NPC buyers)
 - [x] S6.4 Diegetic world events (Rain Cloud, Traveling Merchant, Crow Raid)
 - [x] S6.5 Real-time day/night + Lock to Day + fireflies/lanterns
-- [ ] S6.6 Sprint 6 Bug Bash & Playtest D (`sprint-6-complete`)
+- [x] S6.6 Sprint 6 Bug Bash & Playtest D (`sprint-6-complete`)
 
 ### Sprint 7 — Retention & Cozy Meta
 - [ ] S7.1 Offline summary modal ("While you were away")

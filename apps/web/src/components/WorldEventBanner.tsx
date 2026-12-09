@@ -37,7 +37,7 @@ export function WorldEventBanner({
     <>
       <div
         data-testid="world-event-banner"
-        className="pointer-events-auto absolute bottom-[84px] sm:bottom-auto sm:top-[128px] left-1/2 -translate-x-1/2 z-30 wood-panel px-3 py-1.5 flex items-center gap-2.5 max-w-[94%] shadow-lg"
+        className="pointer-events-auto absolute bottom-[84px] sm:bottom-auto sm:top-[164px] left-1/2 -translate-x-1/2 z-30 wood-panel px-3 py-1.5 flex items-center gap-2.5 max-w-[94%] shadow-lg"
       >
         <div className="text-[10.5px] leading-tight">
           <div className="pixel-font font-bold text-[#3d210f]">
