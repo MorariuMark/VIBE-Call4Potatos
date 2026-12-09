@@ -11,6 +11,7 @@ import {
   FOREST_WOOD_CONFIG,
   GOLDEN_HARVEST_CHANCE_PCT,
   ITEM_DEFS,
+  LEVEL_XP_THRESHOLDS,
   MINIGAME_DAILY_CAP,
   MINIGAME_COOLDOWN_SECONDS,
   ORDER_BOARD_PREMIUM_COUNT,
@@ -1817,7 +1818,7 @@ export class FarmRepository {
       let xp = patch.xp !== undefined ? Math.max(0, Math.floor(patch.xp)) : Number(p.xp);
       let level = levelForXp(xp);
       if (patch.level !== undefined) {
-        level = Math.max(1, Math.min(10, Math.floor(patch.level)));
+        level = Math.max(1, Math.min(LEVEL_XP_THRESHOLDS.length, Math.floor(patch.level)));
         if (patch.xp === undefined) {
           xp = xpFloorForLevel(level);
         }

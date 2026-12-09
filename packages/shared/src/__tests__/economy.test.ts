@@ -4,6 +4,7 @@ import {
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
   LEVEL_UNLOCKS,
+  LEVEL_XP_THRESHOLDS,
   MAX_GOLD_PER_WATER,
   MAX_SEED_STACK_SIZE,
   RAIN_BARREL_TIERS,
@@ -93,8 +94,12 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
     expect(levelForXp(40)).toBe(2);
     expect(levelForXp(100)).toBe(3);
     expect(nextLevelXpForLevel(1)).toBe(40);
-    expect(nextLevelXpForLevel(10)).toBeNull();
-    expect(Object.keys(CROP_CONFIGS) as CropId[]).toHaveLength(7);
+    expect(nextLevelXpForLevel(30)).toBeNull();
+    expect(LEVEL_XP_THRESHOLDS).toHaveLength(30);
+    for (let i = 1; i < LEVEL_XP_THRESHOLDS.length; i++) {
+      expect(LEVEL_XP_THRESHOLDS[i]).toBeGreaterThan(LEVEL_XP_THRESHOLDS[i - 1]);
+    }
+    expect(Object.keys(CROP_CONFIGS) as CropId[]).toHaveLength(11);
   });
 
   it('splits seed inventory into stacks capped at 64 and computes average crop value', () => {
@@ -158,7 +163,7 @@ describe('Economy solvency, crop lifecycle, shed capacity, and levels', () => {
   });
 
   it('lists every crop unlock level and non-starter zone in LEVEL_UNLOCKS', () => {
-    for (let lvl = 1; lvl <= 10; lvl++) {
+    for (let lvl = 1; lvl <= 30; lvl++) {
       expect(LEVEL_UNLOCKS[lvl]?.length).toBeGreaterThan(0);
     }
     for (const crop of Object.values(CROP_CONFIGS)) {

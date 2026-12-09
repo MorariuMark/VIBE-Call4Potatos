@@ -18,12 +18,20 @@ export function toolIdToCropId(tool: HotbarToolId): CropId | null {
       return 'tomato';
     case 'carrot_seeds':
       return 'carrot';
+    case 'strawberry_seeds':
+      return 'strawberry';
     case 'corn_seeds':
       return 'corn';
     case 'pumpkin_seeds':
       return 'pumpkin';
+    case 'sugarcane_seeds':
+      return 'sugarcane';
     case 'golden_berry_seeds':
       return 'golden_berry';
+    case 'cotton_seeds':
+      return 'cotton';
+    case 'sunflower_seeds':
+      return 'sunflower';
     default:
       return null;
   }
@@ -87,6 +95,40 @@ function SeedPixelIcon({ cropId }: { cropId: CropId }) {
           <rect x="6" y="3" width="4" height="2" fill="#5ec746" />
           <rect x="4" y="5" width="8" height="7" fill="#ffd93b" />
           <rect x="5" y="6" width="3" height="3" fill="#fff8b0" />
+        </svg>
+      );
+    case 'strawberry':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="6" y="2" width="4" height="3" fill="#46b531" />
+          <rect x="4" y="5" width="8" height="6" fill="#e62b4d" />
+          <rect x="6" y="11" width="4" height="2" fill="#c71d3c" />
+          <rect x="5" y="7" width="1" height="1" fill="#ffe680" />
+          <rect x="9" y="8" width="1" height="1" fill="#ffe680" />
+        </svg>
+      );
+    case 'sugarcane':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="6" y="2" width="4" height="12" fill="#7be055" />
+          <rect x="5" y="6" width="6" height="1" fill="#49992b" />
+          <rect x="5" y="10" width="6" height="1" fill="#49992b" />
+        </svg>
+      );
+    case 'cotton':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="7" y="10" width="2" height="4" fill="#6b4423" />
+          <rect x="4" y="5" width="8" height="6" fill="#f5f7fa" />
+          <rect x="5" y="4" width="6" height="2" fill="#ffffff" />
+        </svg>
+      );
+    case 'sunflower':
+      return (
+        <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 16 16" shapeRendering="crispEdges">
+          <rect x="7" y="10" width="2" height="4" fill="#46ab27" />
+          <rect x="4" y="3" width="8" height="8" fill="#ffd92b" />
+          <rect x="6" y="5" width="4" height="4" fill="#6b3e1b" />
         </svg>
       );
   }

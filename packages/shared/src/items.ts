@@ -26,9 +26,13 @@ const CROP_EMOJIS: Record<CropId, string> = {
   potato: '🥔',
   tomato: '🍅',
   carrot: '🥕',
+  strawberry: '🍓',
   corn: '🌽',
   pumpkin: '🎃',
+  sugarcane: '🎋',
   golden_berry: '✨',
+  cotton: '☁️',
+  sunflower: '🌻',
 };
 
 const cropEntries: Record<string, ItemDef> = {};

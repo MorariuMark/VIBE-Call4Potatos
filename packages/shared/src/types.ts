@@ -38,9 +38,13 @@ export type HotbarToolId =
   | 'potato_seeds'
   | 'tomato_seeds'
   | 'carrot_seeds'
+  | 'strawberry_seeds'
   | 'corn_seeds'
   | 'pumpkin_seeds'
+  | 'sugarcane_seeds'
   | 'golden_berry_seeds'
+  | 'cotton_seeds'
+  | 'sunflower_seeds'
   | 'shed_inspect'
   | 'lantern';
 
@@ -56,9 +60,13 @@ export type CropId =
   | 'potato'
   | 'tomato'
   | 'carrot'
+  | 'strawberry'
   | 'corn'
   | 'pumpkin'
-  | 'golden_berry';
+  | 'sugarcane'
+  | 'golden_berry'
+  | 'cotton'
+  | 'sunflower';
 
 export type GridRotation = 0 | 90 | 180 | 270;
 

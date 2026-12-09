@@ -12,9 +12,13 @@ const ITEM_EMOJIS: Record<string, string> = {
   'crop:potato': '🥔',
   'crop:tomato': '🍅',
   'crop:carrot': '🥕',
+  'crop:strawberry': '🍓',
   'crop:corn': '🌽',
   'crop:pumpkin': '🎃',
+  'crop:sugarcane': '🎋',
   'crop:golden_berry': '✨',
+  'crop:cotton': '☁️',
+  'crop:sunflower': '🌻',
   wood: '🪵',
 };
 

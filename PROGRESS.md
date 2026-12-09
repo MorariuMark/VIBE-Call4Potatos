@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S4.1
+## Next Task: S4.2
 
 ## Current Status
 - **Active Phase:** Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
@@ -64,7 +64,7 @@
 - [x] S3.9 Sprint 3 Bug Bash & Playtest C (`sprint-3-complete`)
 
 ### Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
-- [ ] S4.1 Level ladder to 30 + 4 additional crops (Strawberry, Sugarcane, Cotton, Sunflower)
+- [x] S4.1 Level ladder to 30 + 4 additional crops (Strawberry, Sugarcane, Cotton, Sunflower)
 - [ ] S4.2 Zone identity (Meadow, Pasture, West Orchard perennial fruit trees)
 - [ ] S4.3 30-day economy simulation (`economy.sim.test.ts`)
 - [ ] S4.4 Balance tuning pass

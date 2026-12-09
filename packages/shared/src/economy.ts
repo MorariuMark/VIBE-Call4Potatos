@@ -117,6 +117,22 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     sellGoldPerUnit: 0.96,
     xpPerHarvest: 45,
   },
+  strawberry: {
+    id: 'strawberry',
+    name: 'Strawberry',
+    unlockLevel: 4,
+    seedCostBucks: 34,
+    waterCost: 2.8,
+    growthSeconds: 2700,
+    minYield: 3,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 86400,
+    sellBucksPerUnit: 20,
+    sellGoldPerUnit: 1.05,
+    xpPerHarvest: 54,
+  },
   corn: {
     id: 'corn',
     name: 'Corn',
@@ -149,6 +165,22 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     sellGoldPerUnit: 2.96,
     xpPerHarvest: 110,
   },
+  sugarcane: {
+    id: 'sugarcane',
+    name: 'Sugarcane',
+    unlockLevel: 8,
+    seedCostBucks: 95,
+    waterCost: 5.5,
+    growthSeconds: 10800,
+    minYield: 3,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 129600,
+    sellBucksPerUnit: 58,
+    sellGoldPerUnit: 2.35,
+    xpPerHarvest: 130,
+  },
   golden_berry: {
     id: 'golden_berry',
     name: 'Golden Berry',
@@ -164,6 +196,38 @@ export const CROP_CONFIGS: Record<CropId, CropConfig> = {
     sellBucksPerUnit: 115,
     sellGoldPerUnit: 3.82,
     xpPerHarvest: 180,
+  },
+  cotton: {
+    id: 'cotton',
+    name: 'Cotton',
+    unlockLevel: 12,
+    seedCostBucks: 175,
+    waterCost: 9.0,
+    growthSeconds: 21600,
+    minYield: 3,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 172800,
+    sellBucksPerUnit: 105,
+    sellGoldPerUnit: 4.1,
+    xpPerHarvest: 225,
+  },
+  sunflower: {
+    id: 'sunflower',
+    name: 'Sunflower',
+    unlockLevel: 15,
+    seedCostBucks: 240,
+    waterCost: 11.0,
+    growthSeconds: 28800,
+    minYield: 3,
+    maxYield: 4,
+    shedSlotsPerUnit: 1,
+    unwateredGraceSeconds: UNWATERED_GRACE_SECONDS,
+    matureGraceSeconds: 172800,
+    sellBucksPerUnit: 145,
+    sellGoldPerUnit: 5.1,
+    xpPerHarvest: 310,
   },
 };
 
@@ -264,6 +328,26 @@ export const LEVEL_XP_THRESHOLDS = [
   1150, // Lv 8
   1600, // Lv 9
   2200, // Lv 10
+  2900, // Lv 11
+  3700, // Lv 12
+  4600, // Lv 13
+  5600, // Lv 14
+  6750, // Lv 15
+  8000, // Lv 16
+  9350, // Lv 17
+  10800, // Lv 18
+  12350, // Lv 19
+  14000, // Lv 20
+  15750, // Lv 21
+  17600, // Lv 22
+  19550, // Lv 23
+  21600, // Lv 24
+  23750, // Lv 25
+  26000, // Lv 26
+  28400, // Lv 27
+  31000, // Lv 28
+  34000, // Lv 29
+  37500, // Lv 30
 ] as const;
 
 export function levelForXp(xp: number): number {
@@ -301,19 +385,59 @@ export const LEVEL_UNLOCKS: Record<number, LevelUnlockItem[]> = {
   ],
   2: [
     { icon: '🍅', label: 'Tomato Seeds (30m Harvest)', category: 'crop' },
-    { icon: '🚚', label: 'Truck Orders & Shed Upgrades', category: 'feature' },
+    { icon: '⛏️', label: 'Quarry Stone Mining & Sawmill Planks', category: 'feature' },
   ],
   3: [
     { icon: '🥕', label: 'Carrot Seeds (1h Harvest)', category: 'crop' },
-    { icon: '🏚️', label: 'Broken Barn Repair (+15 Shed Cap)', category: 'building' },
+    { icon: '🏚️', label: 'Broken Barn Repair (+15 Shed Cap & Coops)', category: 'building' },
   ],
-  4: [{ icon: '🌿', label: 'South Meadow Zone Expansion', category: 'zone' }],
-  5: [{ icon: '🌽', label: 'Corn Seeds (2h Harvest)', category: 'crop' }],
-  6: [{ icon: '🐄', label: 'Pasture Clearing Zone Expansion', category: 'zone' }],
-  7: [{ icon: '🎃', label: 'Pumpkin Seeds (4h Prize Crop)', category: 'crop' }],
-  8: [{ icon: '🍎', label: 'West Orchard Zone Expansion', category: 'zone' }],
-  9: [{ icon: '⭐', label: 'Master Farmer Orders & Valley Prestige', category: 'feature' }],
-  10: [{ icon: '✨', label: 'Golden Berry Seeds (Legendary Tier)', category: 'crop' }],
+  4: [
+    { icon: '🍓', label: 'Strawberry Seeds (45m Berry Crop)', category: 'crop' },
+    { icon: '🌿', label: 'South Meadow Zone Expansion', category: 'zone' },
+  ],
+  5: [
+    { icon: '🌽', label: 'Corn Seeds (2h Harvest)', category: 'crop' },
+    { icon: '🐷', label: 'Truffle Pig Pen (Pasture Tier 2)', category: 'building' },
+  ],
+  6: [
+    { icon: '🍎', label: 'Apple Orchard Saplings (Perennial Tree)', category: 'building' },
+    { icon: '🐄', label: 'Pasture Clearing Zone Expansion', category: 'zone' },
+  ],
+  7: [
+    { icon: '🎃', label: 'Pumpkin Seeds (4h Prize Crop)', category: 'crop' },
+    { icon: '🐑', label: 'Woolly Sheep Pasture & Gold Ore Veins', category: 'feature' },
+  ],
+  8: [
+    { icon: '🎋', label: 'Sugarcane Seeds (3h Sweet Harvest)', category: 'crop' },
+    { icon: '🍎', label: 'West Orchard Terrace Expansion', category: 'zone' },
+  ],
+  9: [
+    { icon: '🍒', label: 'Cherry Orchard Saplings & Master Orders', category: 'feature' },
+  ],
+  10: [
+    { icon: '✨', label: 'Golden Berry Seeds (Legendary Tier)', category: 'crop' },
+    { icon: '🧀', label: 'Creamery Dairy & Cow Stalls', category: 'building' },
+  ],
+  11: [{ icon: '🚚', label: 'Valley Freight Logistics Bonus (+1 Order Focus)', category: 'feature' }],
+  12: [{ icon: '☁️', label: 'Cotton Seeds (6h Fiber Harvest)', category: 'crop' }],
+  13: [{ icon: '🪵', label: 'Timberwright Production Queue Perk', category: 'building' }],
+  14: [{ icon: '⛵', label: 'River Merchant Trade Prestige', category: 'feature' }],
+  15: [{ icon: '🌻', label: 'Sunflower Seeds (8h Radiant Harvest)', category: 'crop' }],
+  16: [{ icon: '🧺', label: 'Artisan Jam & Pantry Mastery', category: 'feature' }],
+  17: [{ icon: '🐑', label: 'Heritage Fleece & Loom Craft Tier', category: 'building' }],
+  18: [{ icon: '🚿', label: 'Irrigation Steward Milestone', category: 'feature' }],
+  19: [{ icon: '🏭', label: 'Homestead Guild Crafter Crest', category: 'building' }],
+  20: [{ icon: '🌟', label: 'Tier 20 Valley Pioneer Rank', category: 'feature' }],
+  21: [{ icon: '🧀', label: 'Aged Artisan Dairy Prestige', category: 'building' }],
+  22: [{ icon: '⛏️', label: 'Deep Quarry Prospector Badge', category: 'feature' }],
+  23: [{ icon: '🐄', label: 'Grand Pasture Steward Title', category: 'building' }],
+  24: [{ icon: '🚤', label: 'Harbor Master Supply Rank', category: 'feature' }],
+  25: [{ icon: '🏆', label: 'Silver Homestead Steward (Day-30 Goal)', category: 'feature' }],
+  26: [{ icon: '🌳', label: 'Orchard Keeper Guild Blessing', category: 'building' }],
+  27: [{ icon: '⚒️', label: 'Master Forgework Distinction', category: 'feature' }],
+  28: [{ icon: '📋', label: 'Royal Courier Dispatch Rank', category: 'feature' }],
+  29: [{ icon: '🌾', label: 'Bountiful Harvest Sovereign Title', category: 'feature' }],
+  30: [{ icon: '👑', label: 'Grand Steward of ValleyYield (Max Lv 30)', category: 'feature' }],
 };
 
 export interface EvaluatedPlotState {
@@ -462,9 +586,13 @@ export const CROP_TO_SEED_RATIOS: Record<CropId, CropToSeedRatio> = {
   potato: { cropsRequired: 1, seedsProduced: 1 },
   tomato: { cropsRequired: 1, seedsProduced: 1 },
   carrot: { cropsRequired: 3, seedsProduced: 2 },
+  strawberry: { cropsRequired: 3, seedsProduced: 2 },
   corn: { cropsRequired: 3, seedsProduced: 2 },
   pumpkin: { cropsRequired: 1, seedsProduced: 1 },
+  sugarcane: { cropsRequired: 3, seedsProduced: 2 },
   golden_berry: { cropsRequired: 1, seedsProduced: 1 },
+  cotton: { cropsRequired: 3, seedsProduced: 2 },
+  sunflower: { cropsRequired: 3, seedsProduced: 2 },
 };
 
 export function calculateCropToSeedConversion(

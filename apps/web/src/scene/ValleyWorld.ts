@@ -717,18 +717,26 @@ export function buildValleyWorld(
     potato: 0xc98e46,
     tomato: 0xe62b22,
     carrot: 0xf27918,
+    strawberry: 0xe62b4d,
     corn: 0xffd633,
     pumpkin: 0xff771a,
+    sugarcane: 0x7be055,
     golden_berry: 0xffdf4d,
+    cotton: 0xf5f7fa,
+    sunflower: 0xffd92b,
   };
   const matureCropMats: Record<CropId, THREE.MeshToonMaterial> = {
     wheat: toonMat({ color: matureCropColors.wheat }),
     potato: toonMat({ color: matureCropColors.potato }),
     tomato: toonMat({ color: matureCropColors.tomato }),
     carrot: toonMat({ color: matureCropColors.carrot }),
+    strawberry: toonMat({ color: matureCropColors.strawberry }),
     corn: toonMat({ color: matureCropColors.corn }),
     pumpkin: toonMat({ color: matureCropColors.pumpkin }),
+    sugarcane: toonMat({ color: matureCropColors.sugarcane }),
     golden_berry: toonMat({ color: matureCropColors.golden_berry }),
+    cotton: toonMat({ color: matureCropColors.cotton }),
+    sunflower: toonMat({ color: matureCropColors.sunflower }),
   };
 
   const divotGeo = new THREE.CylinderGeometry(0.18, 0.14, 0.018, 8);
@@ -843,6 +851,22 @@ export function buildValleyWorld(
       case 'golden_berry':
         addGridInst(entry.cropPreviewGroup, cropBushGeo, leafDarkMat, 0.32, 0, 0, 0, 1.05, 1.1, 1.05, true);
         addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.42, 0, 0.11, 0.09, 1.1, 1.1, 1.1, false);
+        break;
+      case 'strawberry':
+        addGridInst(entry.cropPreviewGroup, cropBushGeo, leafBrightMat, 0.22, 0, 0, 0, 1.0, 0.8, 1.0, true);
+        addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.28, 0, 0.1, 0.08, 0.9, 0.9, 0.9, false);
+        break;
+      case 'sugarcane':
+        addGridInst(entry.cropPreviewGroup, cropCornStalkGeo, mat, 0.48, 0.05, 0, 0, 1.1, 1.15, 1.1, true);
+        addGridInst(entry.cropPreviewGroup, cropWheatStalkGeo, leafBrightMat, 0.45, -0.08, 0.12, 0.05, 1, 1, 1, false);
+        break;
+      case 'cotton':
+        addGridInst(entry.cropPreviewGroup, cropMidStemGeo, leafDarkMat, 0.26, 0, 0, 0, 1, 1, 1, false);
+        addGridInst(entry.cropPreviewGroup, cropBushGeo, mat, 0.48, 0, 0, 0, 0.95, 0.85, 0.95, true);
+        break;
+      case 'sunflower':
+        addGridInst(entry.cropPreviewGroup, cropCornStalkGeo, leafBrightMat, 0.46, 0, 0, 0, 1, 0.95, 1, true);
+        addGridInst(entry.cropPreviewGroup, cropFruitGeo, mat, 0.92, 0, 0, 0.05, 1.5, 1.5, 0.8, true);
         break;
     }
   };

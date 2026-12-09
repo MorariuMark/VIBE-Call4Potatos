@@ -27,9 +27,13 @@ const CROP_BADGES: Record<CropId, { emoji: string; accent: string }> = {
   potato: { emoji: '🥔', accent: 'bg-[#ead2ad] border-[#9e6b36]' },
   tomato: { emoji: '🍅', accent: 'bg-[#fad0c8] border-[#c43a2b]' },
   carrot: { emoji: '🥕', accent: 'bg-[#fde0ba] border-[#cf6715]' },
+  strawberry: { emoji: '🍓', accent: 'bg-[#fbcfe8] border-[#db2777]' },
   corn: { emoji: '🌽', accent: 'bg-[#fcf0a6] border-[#bfa017]' },
   pumpkin: { emoji: '🎃', accent: 'bg-[#ffd8b8] border-[#c45b16]' },
+  sugarcane: { emoji: '🎋', accent: 'bg-[#d9f99d] border-[#65a30d]' },
   golden_berry: { emoji: '✨', accent: 'bg-[#fff2a6] border-[#d4a418]' },
+  cotton: { emoji: '☁️', accent: 'bg-[#f1f5f9] border-[#64748b]' },
+  sunflower: { emoji: '🌻', accent: 'bg-[#fef08a] border-[#ca8a04]' },
 };
 
 const BUY_QUANTITIES = [1, 5, 10] as const;
