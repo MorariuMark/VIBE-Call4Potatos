@@ -208,6 +208,23 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_rainstorm_boosts_profile
       ON rainstorm_boosts(profile_id, start_ms);
 
+    CREATE TABLE IF NOT EXISTS villager_visitors (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      villager_id TEXT NOT NULL,
+      item_key TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      reward_bucks INTEGER NOT NULL,
+      reward_xp INTEGER NOT NULL,
+      arrived_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'waiting',
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_villager_visitors_profile
+      ON villager_visitors(profile_id, status, expires_at_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

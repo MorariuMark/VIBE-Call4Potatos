@@ -16,6 +16,7 @@ import {
   type PlotSnapshot,
   type SprinklerSnapshot,
   type TimeOfDay,
+  type VillagerVisitorSnapshot,
   type VisualFilterSettings,
   type ZoneId,
 } from '@valleyyield/shared';
@@ -73,6 +74,7 @@ export interface SceneCallbacks {
   onOrderBoardClick?: () => void;
   onDeliveryTruckClick?: () => void;
   onCargoBoatClick?: () => void;
+  onVisitorsClick?: () => void;
   onSprinklerClick?: (sprinklerId: string) => void;
   onEditSelectPlacement?: (placementId: string | null) => void;
   onEditMovePlacement?: (placementId: string, gridX: number, gridZ: number) => void;
@@ -702,6 +704,10 @@ export class ValleySceneManager {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'open', undefined, true, 'cargoBoat');
       this.callbacks.onCargoBoatClick?.();
+    } else if (data.clickType === 'visitors') {
+      this.selectionGlow.setTarget(targetObj);
+      this.farmer.rushToAction(targetPos, 'open', undefined, true, 'visitors');
+      this.callbacks.onVisitorsClick?.();
     } else if (data.clickType === 'forestTree' && data.treeId) {
       this.selectionGlow.setTarget(targetObj);
       this.farmer.rushToAction(targetPos, 'chop', undefined, true, data.treeId);
@@ -782,6 +788,10 @@ export class ValleySceneManager {
 
   setOrchardTreesState(trees: OrchardTreeSnapshot[]): void {
     this.world.syncOrchardTrees(trees);
+  }
+
+  setVisitorsState(visitors: VillagerVisitorSnapshot[]): void {
+    this.world.syncVisitors(visitors);
   }
 
   focusZoneReveal(zoneId: ZoneId): void {

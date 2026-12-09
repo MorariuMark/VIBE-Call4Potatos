@@ -22,6 +22,7 @@ interface TopBarProps {
   onOpenAnimals: () => void;
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
+  onOpenVisitors: () => void;
   onOpenAutoFarm: () => void;
   onOpenWoodpile: () => void;
   onOpenDevModal: () => void;
@@ -79,6 +80,7 @@ export function TopBar({
   onOpenAnimals,
   onOpenOrderBoard,
   onOpenBoatDock,
+  onOpenVisitors,
   onOpenAutoFarm,
   onOpenWoodpile,
   onOpenDevModal,
@@ -346,6 +348,15 @@ export function TopBar({
           className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           ⛵ Boat
+        </button>
+        <button
+          type="button"
+          data-testid="open-visitors-btn"
+          onClick={onOpenVisitors}
+          title="Villager Visitors at Homestead Gate"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
+        >
+          🧑‍🌾 Gate ({profile.visitors.length})
         </button>
         <button
           type="button"

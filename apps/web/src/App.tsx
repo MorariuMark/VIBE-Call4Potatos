@@ -63,6 +63,7 @@ import { SprinklerModal } from './components/SprinklerModal.js';
 import { TopBar } from './components/TopBar.js';
 import { TutorialOverlay } from './components/TutorialOverlay.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
+import { VillagersModal } from './components/VillagersModal.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
 import { WorldStatusOverlay } from './components/WorldStatusOverlay.js';
@@ -108,6 +109,7 @@ export function App() {
   const [autoFarmModalOpen, setAutoFarmModalOpen] = useState(false);
   const [orderBoardOpen, setOrderBoardOpen] = useState(false);
   const [boatDockOpen, setBoatDockOpen] = useState(false);
+  const [visitorsModalOpen, setVisitorsModalOpen] = useState(false);
   const [productionTab, setProductionTab] = useState<ProductionHubTab | null>(null);
   const [animalBarnOpen, setAnimalBarnOpen] = useState(false);
   const [selectedSprinklerId, setSelectedSprinklerId] = useState<string | null>(null);
@@ -230,6 +232,7 @@ export function App() {
     mgr.setBarnRepaired(snap.barnRepaired);
     mgr.setAnimalPensState(snap.animalPens);
     mgr.setOrchardTreesState(snap.orchardTrees);
+    mgr.setVisitorsState(snap.visitors);
 
     const activeOrder = snap.truckOrders.find((o) => o.status === 'loading');
     let truckRatio = 0;
@@ -929,6 +932,7 @@ export function App() {
       onOrderBoardClick: () => handleOpenOrderBoard('orderBoard'),
       onDeliveryTruckClick: () => handleOpenOrderBoard('deliveryTruck'),
       onCargoBoatClick: handleOpenBoatDock,
+      onVisitorsClick: () => setVisitorsModalOpen(true),
       onSprinklerClick: handleSprinklerClick,
       onEditSelectPlacement: handleEditSelectPlacement,
       onEditMovePlacement: handleEditMovePlacement,
@@ -1750,6 +1754,7 @@ export function App() {
                 onOpenAnimals={handleOpenAnimals}
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
+                onOpenVisitors={() => setVisitorsModalOpen(true)}
                 onOpenAutoFarm={() => {
                   setSelectedPlotId(null);
                   setWellModalOpen(false);
@@ -2419,6 +2424,32 @@ export function App() {
                   showToast(
                     `Placed decor! Farm Beauty: ${res.profile.farmBeauty.beautyScore} (+${res.profile.farmBeauty.xpBonusPct}% Harvest XP)`,
                   );
+                });
+              }}
+            />
+          )}
+
+          {profile && visitorsModalOpen && (
+            <VillagersModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setVisitorsModalOpen(false)}
+              onFulfillVisitor={(visitorId) => {
+                void runAction(async () => {
+                  const res = await apiClient.fulfillVisitor(profile.id, visitorId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(`+${res.rewardBucks} B`, 'bucks', 46, 42);
+                  pushFloatingReward(`+${res.rewardXp} XP`, 'xp', 56, 48);
+                  showToast(`Visitor delighted! +${res.rewardBucks} B & +${res.rewardXp} XP`);
+                });
+              }}
+              onDismissVisitor={(visitorId) => {
+                void runAction(async () => {
+                  const res = await apiClient.dismissVisitor(profile.id, visitorId);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
+                  showToast('Visitor departed; a new neighbor is on the way!');
                 });
               }}
             />

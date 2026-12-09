@@ -100,6 +100,28 @@ export interface BuyDecorResponse {
   decorKind: DecorKind;
 }
 
+export interface VillagerVisitorSnapshot {
+  id: string;
+  villagerId: string;
+  name: string;
+  emoji: string;
+  accentHex: string;
+  dialogue: string;
+  itemKey: string;
+  quantity: number;
+  rewardBucks: number;
+  rewardXp: number;
+  arrivedAtMs: number;
+  expiresAtMs: number;
+  remainingSeconds: number;
+}
+
+export interface FulfillVisitorResponse {
+  profile: ProfileSnapshot;
+  rewardBucks: number;
+  rewardXp: number;
+}
+
 export interface GridFootprint {
   footprintW: number;
   footprintD: number;
@@ -319,6 +341,7 @@ export interface ProfileSnapshot {
   minigameMeta: MinigameMetaSnapshot;
   rainstormBoost: RainstormBoostSnapshot;
   farmBeauty: FarmBeautySnapshot;
+  visitors: VillagerVisitorSnapshot[];
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];

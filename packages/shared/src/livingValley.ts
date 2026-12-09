@@ -120,3 +120,52 @@ export function applyBeautyXpBonus(baseXp: number, xpBonusPct: number): number {
   const clampedPct = Math.max(0, Math.min(MAX_FARM_BEAUTY_XP_PCT, Math.floor(xpBonusPct)));
   return Math.round(safeBase * (1 + clampedPct / 100));
 }
+
+export const MAX_VILLAGER_VISITORS = 3;
+export const VISITOR_DURATION_SECONDS = 3600;
+
+export interface VillagerDef {
+  id: string;
+  name: string;
+  emoji: string;
+  accentHex: string;
+  greeting: string;
+}
+
+export const VILLAGER_DEFS: readonly VillagerDef[] = [
+  {
+    id: 'barnaby',
+    name: 'Baker Barnaby',
+    emoji: '👨‍🍳',
+    accentHex: '#d97706',
+    greeting: 'Smells like fresh harvest! Got any extras for the morning ovens?',
+  },
+  {
+    id: 'clara',
+    name: 'Botanist Clara',
+    emoji: '👩‍🌾',
+    accentHex: '#16a34a',
+    greeting: 'Your valley soil looks rich today—could I trade Farm Bucks for a bundle?',
+  },
+  {
+    id: 'milo',
+    name: 'Courier Milo',
+    emoji: '🧢',
+    accentHex: '#2563eb',
+    greeting: 'Passing through on my river route! Looking for fresh farm goods.',
+  },
+  {
+    id: 'hattie',
+    name: 'Grandma Hattie',
+    emoji: '👵',
+    accentHex: '#db2777',
+    greeting: 'My pantry shelf is almost empty, dear! Any chance you can spare a few?',
+  },
+  {
+    id: 'orin',
+    name: 'Woodcrafter Orin',
+    emoji: '🧔',
+    accentHex: '#7c3aed',
+    greeting: 'Long day at the timber bench! Trading hearty coin for fresh produce.',
+  },
+] as const;

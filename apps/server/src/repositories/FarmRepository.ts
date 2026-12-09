@@ -85,7 +85,7 @@ import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import { loadBoostWindows } from './RainstormRepository.js';
-import { loadBeautyXpBonusPct } from './LivingValleyRepository.js';
+import { loadBeautyXpBonusPct, syncAndLoadVisitors } from './LivingValleyRepository.js';
 import {
   mintGoldWithCapInTx,
   spendWaterInTx,
@@ -179,6 +179,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM orchard_trees WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM ad_video_tokens WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM rainstorm_boosts WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM villager_visitors WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -369,6 +370,7 @@ export class FarmRepository {
       },
       rainstormBoost: evaluateRainstormBoostStatus(boostWindows, nowMs),
       farmBeauty: calculateFarmBeauty(placements),
+      visitors: syncAndLoadVisitors(this.db, profileId, level, nowMs, this.runtime),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings: loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows),
@@ -2009,6 +2011,13 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE villager_visitors
+             SET expires_at_ms = expires_at_ms - ?
+             WHERE profile_id = ? AND status = 'waiting'`,
+          )
+          .run(shiftMs, profileId);
       }
     });
 

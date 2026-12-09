@@ -88,4 +88,57 @@ describe('Living Valley S6.1 Decor, Farm Beauty XP & Scarecrows', () => {
       await app.close();
     }
   });
+
+  it('spawns villager visitors at the homestead gate, fulfills for Farm Bucks + XP (0 Gold), and refreshes on dismiss (S6.2)', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const created = (await app.inject({
+        method: 'POST',
+        url: '/api/profiles',
+        payload: { name: 'VisitorHost' },
+      })).json() as {
+        profile: {
+          id: string;
+          visitors: Array<{ id: string; itemKey: string; quantity: number; rewardBucks: number }>;
+        };
+      };
+      const pid = created.profile.id;
+      expect(created.profile.visitors.length).toBeGreaterThanOrEqual(2);
+      const first = created.profile.visitors[0];
+      const cropId = first.itemKey.slice(5);
+
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { crops: { [cropId]: first.quantity + 2 } },
+      });
+
+      const fulRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/visitors/${first.id}/fulfill`,
+      });
+      expect(fulRes.statusCode).toBe(200);
+      const fulJson = fulRes.json() as {
+        rewardBucks: number;
+        rewardXp: number;
+        profile: { goldMintedTotal: number; visitors: Array<{ id: string }> };
+      };
+      expect(fulJson.rewardBucks).toBe(first.rewardBucks);
+      expect(fulJson.rewardXp).toBeGreaterThan(0);
+      expect(fulJson.profile.goldMintedTotal).toBe(0);
+
+      // Dismiss remaining visitor -> refills automatically
+      const nextVis = fulJson.profile.visitors[0];
+      const disRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/visitors/${nextVis.id}/dismiss`,
+      });
+      expect(disRes.statusCode).toBe(200);
+      const disJson = disRes.json() as { profile: { visitors: Array<{ id: string }> } };
+      expect(disJson.profile.visitors.some((v) => v.id === nextVis.id)).toBe(false);
+      expect(disJson.profile.visitors.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await app.close();
+    }
+  });
 });

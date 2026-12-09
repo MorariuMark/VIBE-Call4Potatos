@@ -15,6 +15,7 @@ import {
   type PlotCropStage,
   type SprinklerSnapshot,
   type TimeOfDay,
+  type VillagerVisitorSnapshot,
   type ZoneId,
 } from '@valleyyield/shared';
 import * as THREE from 'three';
@@ -58,6 +59,7 @@ export interface WorldRefs {
   setBarnRepaired: (repaired: boolean) => void;
   syncAnimalPens: (pens: AnimalPenSnapshot[]) => void;
   syncOrchardTrees: (trees: OrchardTreeSnapshot[]) => void;
+  syncVisitors: (visitors: VillagerVisitorSnapshot[]) => void;
   syncPlacements: (placements: PlacementRecord[]) => void;
   movePlacementMesh: (placement: PlacementRecord) => void;
   setEditGridVisible: (unlockedZones: ZoneId[], visible: boolean) => void;
@@ -1557,6 +1559,73 @@ export function buildValleyWorld(
   // West Orchard perennial fruit trees (West Orchard Terrace: gridX -12..-3, gridZ 14..19)
   const orchardGroup = new THREE.Group();
   worldGroup.add(orchardGroup);
+
+  const visitorsGroup = new THREE.Group();
+  worldGroup.add(visitorsGroup);
+  const visitorResources: Array<{ sprite: THREE.Sprite; tex: THREE.CanvasTexture; mat: THREE.SpriteMaterial }> = [];
+  let lastVisitorsSignature = '';
+
+  const buildVisitorStickerTexture = (emoji: string, accentHex: string) => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#2d1a0b';
+      ctx.beginPath();
+      ctx.arc(32, 34, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = accentHex;
+      ctx.beginPath();
+      ctx.arc(32, 34, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff6dc';
+      ctx.beginPath();
+      ctx.arc(32, 34, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, 32, 35);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    return tex;
+  };
+
+  const syncVisitors = (visitors: VillagerVisitorSnapshot[]) => {
+    const sig = visitors.map((v) => `${v.id}:${v.villagerId}`).join('|');
+    if (sig === lastVisitorsSignature) return;
+    lastVisitorsSignature = sig;
+
+    while (visitorResources.length > 0) {
+      const r = visitorResources.pop()!;
+      const idx = clickTargets.indexOf(r.sprite);
+      if (idx >= 0) clickTargets.splice(idx, 1);
+      visitorsGroup.remove(r.sprite);
+      r.mat.dispose();
+      r.tex.dispose();
+    }
+
+    const spots: Array<[number, number]> = [
+      [-2.4, -5.2],
+      [-0.7, -5.4],
+      [1.0, -5.1],
+    ];
+    visitors.slice(0, 3).forEach((v, i) => {
+      const [vx, vz] = spots[i];
+      const tex = buildVisitorStickerTexture(v.emoji, v.accentHex);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(vx, 1.15, vz);
+      sp.scale.set(1.35, 1.35, 1);
+      sp.userData = { clickType: 'visitors', visitorId: v.id };
+      visitorsGroup.add(sp);
+      clickTargets.push(sp);
+      visitorResources.push({ sprite: sp, tex, mat });
+    });
+  };
   const orchardTrunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.35, 7);
   const orchardCanopyGeo = new THREE.DodecahedronGeometry(0.95, 0);
   const orchardFruitGeo = new THREE.SphereGeometry(0.18, 6, 5);
@@ -3014,6 +3083,10 @@ export function buildValleyWorld(
       scene.remove(nl.light);
       nl.light.dispose();
     }
+    for (const r of visitorResources) {
+      r.mat.dispose();
+      r.tex.dispose();
+    }
     scene.remove(furnaceLight);
     furnaceLight.dispose();
     scene.remove(campLight);
@@ -3075,6 +3148,7 @@ export function buildValleyWorld(
     setBarnRepaired,
     syncAnimalPens,
     syncOrchardTrees,
+    syncVisitors,
     syncPlacements,
     movePlacementMesh,
     setEditGridVisible,

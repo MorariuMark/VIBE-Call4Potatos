@@ -394,6 +394,17 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return livingValleyRepo.buyDecor(id, decorKind, gridX, gridZ);
   });
 
+  app.post('/api/profiles/:id/visitors/:visitorId/fulfill', async (req) => {
+    const { id, visitorId } = req.params as { id: string; visitorId: string };
+    return livingValleyRepo.fulfillVisitor(id, visitorId);
+  });
+
+  app.post('/api/profiles/:id/visitors/:visitorId/dismiss', async (req) => {
+    const { id, visitorId } = req.params as { id: string; visitorId: string };
+    livingValleyRepo.dismissVisitor(id, visitorId);
+    return { profile: repo.getProfileSnapshot(id) };
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

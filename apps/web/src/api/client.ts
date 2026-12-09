@@ -11,6 +11,7 @@ import type {
   DecorKind,
   DeliverTruckOrderResult,
   DevPatchProfileRequest,
+  FulfillVisitorResponse,
   HarvestOrchardResponse,
   HarvestPlotResult,
   LayoutPlacementUpdate,
@@ -303,6 +304,14 @@ export const apiClient = {
       body: JSON.stringify(
         gridX !== undefined && gridZ !== undefined ? { decorKind, gridX, gridZ } : { decorKind },
       ),
+    }),
+  fulfillVisitor: (id: string, visitorId: string) =>
+    request<FulfillVisitorResponse>(`/api/profiles/${id}/visitors/${visitorId}/fulfill`, {
+      method: 'POST',
+    }),
+  dismissVisitor: (id: string, visitorId: string) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/visitors/${visitorId}/dismiss`, {
+      method: 'POST',
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {
