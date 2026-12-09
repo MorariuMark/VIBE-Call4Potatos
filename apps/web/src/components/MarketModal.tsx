@@ -74,7 +74,7 @@ export function MarketModal({
   const otherSellableEntries = useMemo(() => {
     const out: Array<{ item: ItemDef; qty: number }> = [];
     for (const def of Object.values(ITEM_DEFS)) {
-      if (!def.sellable || def.category === 'crop') continue;
+      if (!def.sellable || def.key.startsWith('crop:')) continue;
       const qty = Math.max(0, Math.floor(profile.inventory[def.key] ?? 0));
       if (qty > 0) out.push({ item: def, qty });
     }

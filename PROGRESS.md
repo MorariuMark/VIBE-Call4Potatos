@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S4.5
+## Next Task: S5.1
 
 ## Current Status
-- **Active Phase:** Sprint 4 — Progression Ladder, Zone Identity & Economy Sim
+- **Active Phase:** Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-3-complete`
+- **Last Verified Commit:** `sprint-4-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -68,7 +68,7 @@
 - [x] S4.2 Zone identity (Meadow, Pasture, West Orchard perennial fruit trees)
 - [x] S4.3 30-day economy simulation (`economy.sim.test.ts`)
 - [x] S4.4 Balance tuning pass
-- [ ] S4.5 Sprint 4 Bug Bash (`sprint-4-complete`)
+- [x] S4.5 Sprint 4 Bug Bash (`sprint-4-complete`)
 
 ### Sprint 5 — Full Mini-Game Hub & 20× Rainstorm Boost
 - [ ] S5.1 Rain Catcher (10s reflex + tests + E2E)
