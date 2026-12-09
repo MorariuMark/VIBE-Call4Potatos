@@ -326,6 +326,15 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_revenue_events_profile
       ON revenue_events(profile_id, created_at_ms);
 
+    CREATE TABLE IF NOT EXISTS profile_accounts (
+      profile_id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      bound_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

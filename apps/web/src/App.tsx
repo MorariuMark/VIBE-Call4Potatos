@@ -2633,6 +2633,14 @@ export function App() {
               devToolsEnabled={devToolsEnabled}
               busy={busy}
               onClose={() => setVaultModalOpen(false)}
+              onBindAccount={async (email, password) => {
+                await runAction(async () => {
+                  const res = await apiClient.bindAccount(profile.id, { email, password });
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  showToast(`Account bound to ${res.email}! Offerwalls & cashout unlocked.`);
+                });
+              }}
               onSimulateOfferwall={(provider, revenueUsd, offerTitle) => {
                 void runAction(async () => {
                   const res = await apiClient.devSimulateOfferwall(profile.id, {

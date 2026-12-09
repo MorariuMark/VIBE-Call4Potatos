@@ -1,8 +1,12 @@
 import type {
   ActivateRainstormResponse,
   AdPurpose,
+  AuthLoginRequest,
+  AuthLoginResponse,
   AutoFarmRunResult,
   AnimalPenKind,
+  BindAccountRequest,
+  BindAccountResponse,
   BuildingKind,
   BuyDecorResponse,
   BuyMerchantOfferResponse,
@@ -376,6 +380,16 @@ export const apiClient = {
     }),
   devSimulateOfferwall: (id: string, body: SimulateOfferwallRequest) =>
     request<OfferwallPostbackResponse>(`/api/dev/profiles/${id}/offerwall/simulate`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  bindAccount: (id: string, body: BindAccountRequest) =>
+    request<BindAccountResponse>(`/api/profiles/${id}/account/bind`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  loginAccount: (body: AuthLoginRequest) =>
+    request<AuthLoginResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

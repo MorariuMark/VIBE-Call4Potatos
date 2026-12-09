@@ -201,6 +201,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM offerwall_postbacks WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM pending_gold_lots WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM revenue_events WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM profile_accounts WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });

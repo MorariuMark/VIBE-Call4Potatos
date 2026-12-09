@@ -15,6 +15,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { loadAccountBinding, requireBoundAccountInTx } from './AuthRepository.js';
 import { creditBackedWaterInTx, syncPendingGoldLotsInTx } from './solvency.js';
 
 const PROVIDER_SECRET_ENV_KEYS: Record<OfferwallProviderId, string> = {
@@ -123,9 +124,11 @@ export function loadMonetizationSnapshot(
     )
     .get(cutoff24h) as { total_rev?: number } | undefined;
 
+  const binding = loadAccountBinding(db, profileId);
+
   return {
-    accountBound: false,
-    boundEmail: null,
+    accountBound: binding.accountBound,
+    boundEmail: binding.boundEmail,
     providers: OFFERWALL_PROVIDERS.map((p) => ({ ...p })),
     recentPostbacks: postbacks,
     pendingGoldLots,
@@ -210,6 +213,8 @@ export class MonetizationRepository {
       if (!profile) {
         throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
       }
+
+      requireBoundAccountInTx(this.db, payload.profileId);
 
       const existingTx = this.db
         .prepare('SELECT transaction_id FROM offerwall_postbacks WHERE transaction_id = ?')

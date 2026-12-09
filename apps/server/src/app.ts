@@ -19,6 +19,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { defaultServerRuntime, type ServerRuntime } from './runtime.js';
 import { openSqliteDatabase } from './db/sqlite.js';
 import { StubAdProvider } from './repositories/AdProvider.js';
+import { AuthRepository } from './repositories/AuthRepository.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { AnimalRepository } from './repositories/AnimalRepository.js';
@@ -68,6 +69,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const rainstormRepo = new RainstormRepository(db, repo, runtime);
   const retentionRepo = new RetentionRepository(db, repo, runtime);
   const livingValleyRepo = new LivingValleyRepository(db, repo, runtime);
+  const authRepo = new AuthRepository(db, repo, runtime);
   const monetizationRepo = new MonetizationRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
@@ -507,6 +509,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       throw new DomainError(400, 'EMPTY_COSMETICS_UPDATE', 'Provide hatId, shirtId, or farmSignText');
     }
     return retentionRepo.updateCosmetics(id, { hatId, shirtId, farmSignText });
+  });
+
+  app.post('/api/profiles/:id/account/bind', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { email?: unknown; password?: unknown };
+    const email = assertNonEmptyString(body.email, 'email', 128);
+    const password = assertNonEmptyString(body.password, 'password', 128);
+    return authRepo.bindAccount(id, email, password);
+  });
+
+  app.post('/api/auth/login', async (req) => {
+    const body = (req.body ?? {}) as { email?: unknown; password?: unknown };
+    const email = assertNonEmptyString(body.email, 'email', 128);
+    const password = assertNonEmptyString(body.password, 'password', 128);
+    return authRepo.verifyLogin(email, password);
   });
 
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {

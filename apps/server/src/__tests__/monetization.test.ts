@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OFFERWALL_WATER_PER_USD, PENDING_GOLD_CLEARANCE_SECONDS } from '@valleyyield/shared';
 import { buildServer } from '../app.js';
 import { openSqliteDatabase } from '../db/sqlite.js';
+import { AuthRepository } from '../repositories/AuthRepository.js';
 import { DomainError, FarmRepository } from '../repositories/FarmRepository.js';
 import { MonetizationRepository } from '../repositories/MonetizationRepository.js';
 import { createSeededRuntime } from '../runtime.js';
@@ -13,8 +14,10 @@ describe('Monetization S8.1 Offerwall S2S, HMAC Dedupe & 14-day pending_gold', (
     const db = openSqliteDatabase(':memory:');
     try {
       const farmRepo = new FarmRepository(db, runtime);
+      const authRepo = new AuthRepository(db, farmRepo, runtime);
       const monRepo = new MonetizationRepository(db, farmRepo, runtime);
       const p0 = farmRepo.createProfile('OfferFarmer', t0);
+      authRepo.bindAccount(p0.id, 'offer@valley.local', 'StrongPass123!', t0);
       // Consume starter water onto starter plot or drain starter backed balance to isolate offerwall water cleanly
       const starterWater = p0.water;
 
@@ -112,6 +115,14 @@ describe('Monetization S8.1 Offerwall S2S, HMAC Dedupe & 14-day pending_gold', (
       })).json() as { profile: { id: string; water: number } };
       const pid = created.profile.id;
 
+      // Bind account first as required by S8.2
+      const bindRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/account/bind`,
+        payload: { email: 'webhook@valley.local', password: 'GoodPassword99' },
+      });
+      expect(bindRes.statusCode).toBe(200);
+
       const simRes = await app.inject({
         method: 'POST',
         url: `/api/dev/profiles/${pid}/offerwall/simulate`,
@@ -126,6 +137,84 @@ describe('Monetization S8.1 Offerwall S2S, HMAC Dedupe & 14-day pending_gold', (
       expect(json.postback.isPendingEligible).toBe(false);
       expect(json.profile.harvestGold).toBe(0);
       expect(json.profile.monetization.recentPostbacks.length).toBe(1);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('Monetization S8.2 Local Account Binding (scrypt)', () => {
+  it('blocks offerwall credit until bound, hashes password with scrypt, and verifies login', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const p1 = (
+        await app.inject({
+          method: 'POST',
+          url: '/api/profiles',
+          payload: { name: 'GuestFarmer' },
+        })
+      ).json() as { profile: { id: string } };
+      const p2 = (
+        await app.inject({
+          method: 'POST',
+          url: '/api/profiles',
+          payload: { name: 'OtherFarmer' },
+        })
+      ).json() as { profile: { id: string } };
+
+      // 1) Unbound offerwall simulate -> 403 ACCOUNT_BINDING_REQUIRED
+      const unboundOffer = await app.inject({
+        method: 'POST',
+        url: `/api/dev/profiles/${p1.profile.id}/offerwall/simulate`,
+        payload: { provider: 'torox', revenueUsd: 0.5 },
+      });
+      expect(unboundOffer.statusCode).toBe(403);
+
+      // 2) Bind valid email + password
+      const bindRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${p1.profile.id}/account/bind`,
+        payload: { email: 'Player@Valley.COM', password: 'MySecretPassword42' },
+      });
+      expect(bindRes.statusCode).toBe(200);
+      const bindJson = bindRes.json() as {
+        email: string;
+        profile: { monetization: { accountBound: boolean; boundEmail: string } };
+      };
+      expect(bindJson.email).toBe('player@valley.com');
+      expect(bindJson.profile.monetization.accountBound).toBe(true);
+
+      // 3) Duplicate email rejected 409
+      const dupEmailRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${p2.profile.id}/account/bind`,
+        payload: { email: 'player@valley.com', password: 'AnotherPassword1' },
+      });
+      expect(dupEmailRes.statusCode).toBe(409);
+
+      // 4) Wrong password login -> 401, right password -> 200
+      const badLogin = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: 'player@valley.com', password: 'WrongPassword' },
+      });
+      expect(badLogin.statusCode).toBe(401);
+
+      const goodLogin = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: 'player@valley.com', password: 'MySecretPassword42' },
+      });
+      expect(goodLogin.statusCode).toBe(200);
+      expect((goodLogin.json() as { profileId: string }).profileId).toBe(p1.profile.id);
+
+      // 5) Now offerwall simulate succeeds!
+      const okOffer = await app.inject({
+        method: 'POST',
+        url: `/api/dev/profiles/${p1.profile.id}/offerwall/simulate`,
+        payload: { provider: 'torox', revenueUsd: 0.5 },
+      });
+      expect(okOffer.statusCode).toBe(200);
     } finally {
       await app.close();
     }
