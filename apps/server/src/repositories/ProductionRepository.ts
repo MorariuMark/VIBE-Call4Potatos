@@ -4,8 +4,10 @@ import {
   ITEM_DEFS,
   calculateShedCapacity,
   calculateShedUsed,
+  findCompletionRealMs,
   findRecipeDef,
   levelForXp,
+  type BoostWindow,
   type BuildingKind,
   type BuildingSnapshot,
   type ProductionJobSnapshot,
@@ -14,11 +16,71 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { loadBoostWindows } from './RainstormRepository.js';
+
+interface RawProductionJobRow {
+  id: string;
+  building_kind: string;
+  recipe_id: string;
+  started_at_ms: number;
+  completes_at_ms: number;
+}
+
+function evaluateBuildingQueueJobs(
+  rows: readonly RawProductionJobRow[],
+  nowMs: number,
+  boostWindows: readonly BoostWindow[],
+): ProductionJobSnapshot[] {
+  let prevRawCompletesAtMs: number | null = null;
+  let prevEffectiveCompleteMs: number | null = null;
+  const snapshots: ProductionJobSnapshot[] = [];
+
+  for (const row of rows) {
+    const recipe = findRecipeDef(String(row.recipe_id));
+    if (!recipe) continue;
+    const rawStartMs = Number(row.started_at_ms);
+    const rawCompletesMs = Number(row.completes_at_ms);
+    const durationMs = Math.max(0, rawCompletesMs - rawStartMs);
+
+    const startedAtMs: number =
+      prevRawCompletesAtMs !== null &&
+      prevEffectiveCompleteMs !== null &&
+      rawStartMs <= prevRawCompletesAtMs
+        ? Math.min(rawStartMs, prevEffectiveCompleteMs)
+        : rawStartMs;
+
+    const completesAtMs: number =
+      boostWindows.length > 0
+        ? findCompletionRealMs(startedAtMs, durationMs, boostWindows)
+        : rawCompletesMs;
+
+    prevRawCompletesAtMs = rawCompletesMs;
+    prevEffectiveCompleteMs = completesAtMs;
+
+    const status =
+      nowMs >= completesAtMs ? 'ready' : nowMs >= startedAtMs ? 'in_progress' : 'queued';
+    const remainingSeconds = Math.max(0, Math.ceil((completesAtMs - nowMs) / 1000));
+    snapshots.push({
+      id: String(row.id),
+      buildingKind: String(row.building_kind) as BuildingKind,
+      recipeId: recipe.id,
+      outputItemKey: recipe.outputItemKey,
+      outputQty: recipe.outputQty,
+      startedAtMs,
+      completesAtMs,
+      status,
+      remainingSeconds,
+    });
+  }
+
+  return snapshots;
+}
 
 export function loadBuildingsSnapshot(
   db: DatabaseSync,
   profileId: string,
   nowMs: number,
+  boostWindows: readonly BoostWindow[] = [],
 ): BuildingSnapshot[] {
   const builtRows = db
     .prepare('SELECT building_kind, queue_slots FROM production_buildings WHERE profile_id = ?')
@@ -30,47 +92,26 @@ export function loadBuildingsSnapshot(
       `SELECT id, building_kind, recipe_id, started_at_ms, completes_at_ms
        FROM production_jobs
        WHERE profile_id = ? AND collected_at_ms IS NULL
-       ORDER BY completes_at_ms ASC`,
+       ORDER BY started_at_ms ASC, completes_at_ms ASC`,
     )
-    .all(profileId) as Array<{
-    id: string;
-    building_kind: string;
-    recipe_id: string;
-    started_at_ms: number;
-    completes_at_ms: number;
-  }>;
+    .all(profileId) as unknown as RawProductionJobRow[];
 
-  const jobsByKind = new Map<string, ProductionJobSnapshot[]>();
+  const rawByKind = new Map<string, RawProductionJobRow[]>();
   for (const row of jobRows) {
-    const recipe = findRecipeDef(String(row.recipe_id));
-    if (!recipe) continue;
-    const startedAtMs = Number(row.started_at_ms);
-    const completesAtMs = Number(row.completes_at_ms);
-    const status =
-      nowMs >= completesAtMs ? 'ready' : nowMs >= startedAtMs ? 'in_progress' : 'queued';
-    const remainingSeconds = Math.max(0, Math.ceil((completesAtMs - nowMs) / 1000));
-    const list = jobsByKind.get(String(row.building_kind)) ?? [];
-    list.push({
-      id: String(row.id),
-      buildingKind: String(row.building_kind) as BuildingKind,
-      recipeId: recipe.id,
-      outputItemKey: recipe.outputItemKey,
-      outputQty: recipe.outputQty,
-      startedAtMs,
-      completesAtMs,
-      status,
-      remainingSeconds,
-    });
-    jobsByKind.set(String(row.building_kind), list);
+    const kind = String(row.building_kind);
+    const list = rawByKind.get(kind) ?? [];
+    list.push(row);
+    rawByKind.set(kind, list);
   }
 
   return (Object.keys(BUILDING_DEFS) as BuildingKind[]).map((kind) => {
     const slots = builtByKind.get(kind);
+    const rowsForKind = rawByKind.get(kind) ?? [];
     return {
       kind,
       built: slots !== undefined,
       queueSlots: slots ?? BUILDING_DEFS[kind].baseQueueSlots,
-      jobs: jobsByKind.get(kind) ?? [],
+      jobs: evaluateBuildingQueueJobs(rowsForKind, nowMs, boostWindows),
     };
   });
 }
@@ -375,12 +416,12 @@ export class ProductionRepository {
       if (!p) throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
 
       const job = this.db
-        .prepare('SELECT * FROM production_jobs WHERE id = ? AND profile_id = ?')
+        .prepare('SELECT id, building_kind, recipe_id, collected_at_ms FROM production_jobs WHERE id = ? AND profile_id = ?')
         .get(jobId, profileId) as
         | {
             id: string;
+            building_kind: string;
             recipe_id: string;
-            completes_at_ms: number;
             collected_at_ms: number | null;
           }
         | undefined;
@@ -390,8 +431,23 @@ export class ProductionRepository {
         throw new DomainError(409, 'JOB_ALREADY_COLLECTED', 'Production output already collected');
       }
 
-      if (nowMs < Number(job.completes_at_ms)) {
-        const rem = Math.max(1, Math.ceil((Number(job.completes_at_ms) - nowMs) / 1000));
+      const boostWindows = loadBoostWindows(this.db, profileId);
+      const kindRows = this.db
+        .prepare(
+          `SELECT id, building_kind, recipe_id, started_at_ms, completes_at_ms
+           FROM production_jobs
+           WHERE profile_id = ? AND building_kind = ? AND collected_at_ms IS NULL
+           ORDER BY started_at_ms ASC, completes_at_ms ASC`,
+        )
+        .all(profileId, job.building_kind) as unknown as RawProductionJobRow[];
+      const evaluated = evaluateBuildingQueueJobs(kindRows, nowMs, boostWindows).find(
+        (j) => j.id === jobId,
+      );
+      if (!evaluated) {
+        throw new DomainError(400, 'INVALID_RECIPE', 'Recipe missing');
+      }
+      if (evaluated.status !== 'ready') {
+        const rem = Math.max(1, evaluated.remainingSeconds);
         throw new DomainError(409, 'JOB_NOT_READY', `Still crafting (${rem}s left)`);
       }
 

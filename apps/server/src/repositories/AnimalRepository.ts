@@ -4,35 +4,71 @@ import {
   ITEM_DEFS,
   calculateShedCapacity,
   calculateShedUsed,
+  findCompletionRealMs,
   levelForXp,
   type AnimalPenKind,
   type AnimalPenSnapshot,
   type AnimalPenStatus,
+  type BoostWindow,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
+import { loadBoostWindows } from './RainstormRepository.js';
 import { spendWaterInTx } from './solvency.js';
 
 function evaluatePenStatus(
   rawStatus: string,
+  fedAtMs: number | null,
   readyAtMs: number | null,
   dormantAtMs: number | null,
   nowMs: number,
-): { status: AnimalPenStatus; remainingSeconds: number } {
+  boostWindows: readonly BoostWindow[] = [],
+): {
+  status: AnimalPenStatus;
+  remainingSeconds: number;
+  effectiveReadyAtMs: number | null;
+  effectiveDormantAtMs: number | null;
+} {
   if (rawStatus !== 'producing' || readyAtMs === null) {
-    return { status: 'idle', remainingSeconds: 0 };
+    return {
+      status: 'idle',
+      remainingSeconds: 0,
+      effectiveReadyAtMs: null,
+      effectiveDormantAtMs: null,
+    };
   }
-  if (dormantAtMs !== null && nowMs >= dormantAtMs) {
-    return { status: 'dormant', remainingSeconds: 0 };
+  const effectiveReadyAtMs =
+    fedAtMs !== null && boostWindows.length > 0
+      ? findCompletionRealMs(fedAtMs, Math.max(0, readyAtMs - fedAtMs), boostWindows)
+      : readyAtMs;
+  const effectiveDormantAtMs =
+    dormantAtMs !== null
+      ? effectiveReadyAtMs + Math.max(0, dormantAtMs - readyAtMs)
+      : null;
+
+  if (effectiveDormantAtMs !== null && nowMs >= effectiveDormantAtMs) {
+    return {
+      status: 'dormant',
+      remainingSeconds: 0,
+      effectiveReadyAtMs,
+      effectiveDormantAtMs,
+    };
   }
-  if (nowMs >= readyAtMs) {
-    return { status: 'ready', remainingSeconds: 0 };
+  if (nowMs >= effectiveReadyAtMs) {
+    return {
+      status: 'ready',
+      remainingSeconds: 0,
+      effectiveReadyAtMs,
+      effectiveDormantAtMs,
+    };
   }
   return {
     status: 'producing',
-    remainingSeconds: Math.max(1, Math.ceil((readyAtMs - nowMs) / 1000)),
+    remainingSeconds: Math.max(1, Math.ceil((effectiveReadyAtMs - nowMs) / 1000)),
+    effectiveReadyAtMs,
+    effectiveDormantAtMs,
   };
 }
 
@@ -40,6 +76,7 @@ export function loadAnimalPensSnapshot(
   db: DatabaseSync,
   profileId: string,
   nowMs: number,
+  boostWindows: readonly BoostWindow[] = [],
 ): AnimalPenSnapshot[] {
   const rows = db
     .prepare('SELECT * FROM animal_pens WHERE profile_id = ?')
@@ -72,7 +109,14 @@ export function loadAnimalPensSnapshot(
     const readyAtMs = row.ready_at_ms !== null ? Number(row.ready_at_ms) : null;
     const dormantAtMs = row.dormant_at_ms !== null ? Number(row.dormant_at_ms) : null;
     const fedAtMs = row.fed_at_ms !== null ? Number(row.fed_at_ms) : null;
-    const evalState = evaluatePenStatus(String(row.status), readyAtMs, dormantAtMs, nowMs);
+    const evalState = evaluatePenStatus(
+      String(row.status),
+      fedAtMs,
+      readyAtMs,
+      dormantAtMs,
+      nowMs,
+      boostWindows,
+    );
     return {
       kind,
       built: true,
@@ -80,8 +124,8 @@ export function loadAnimalPensSnapshot(
       maxAnimals: def.maxAnimals,
       status: evalState.status,
       fedAtMs,
-      readyAtMs,
-      dormantAtMs,
+      readyAtMs: evalState.effectiveReadyAtMs,
+      dormantAtMs: evalState.effectiveDormantAtMs,
       remainingSeconds: evalState.remainingSeconds,
     };
   });
@@ -244,15 +288,18 @@ export class AnimalRepository {
       const pen = this.db
         .prepare('SELECT * FROM animal_pens WHERE profile_id = ? AND pen_kind = ?')
         .get(profileId, kind) as
-        | { status: string; ready_at_ms: number | null; dormant_at_ms: number | null }
+        | { status: string; fed_at_ms: number | null; ready_at_ms: number | null; dormant_at_ms: number | null }
         | undefined;
       if (!pen) throw new DomainError(404, 'PEN_NOT_BUILT', `Build ${def.name} first`);
 
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePenStatus(
         String(pen.status),
+        pen.fed_at_ms !== null ? Number(pen.fed_at_ms) : null,
         pen.ready_at_ms !== null ? Number(pen.ready_at_ms) : null,
         pen.dormant_at_ms !== null ? Number(pen.dormant_at_ms) : null,
         nowMs,
+        boostWindows,
       );
       if (state.status !== 'idle') {
         throw new DomainError(
@@ -333,17 +380,21 @@ export class AnimalRepository {
         | {
             animal_count: number;
             status: string;
+            fed_at_ms: number | null;
             ready_at_ms: number | null;
             dormant_at_ms: number | null;
           }
         | undefined;
       if (!pen) throw new DomainError(404, 'PEN_NOT_BUILT', `Build ${def.name} first`);
 
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePenStatus(
         String(pen.status),
+        pen.fed_at_ms !== null ? Number(pen.fed_at_ms) : null,
         pen.ready_at_ms !== null ? Number(pen.ready_at_ms) : null,
         pen.dormant_at_ms !== null ? Number(pen.dormant_at_ms) : null,
         nowMs,
+        boostWindows,
       );
       if (state.status === 'dormant') {
         throw new DomainError(
@@ -434,15 +485,18 @@ export class AnimalRepository {
       const pen = this.db
         .prepare('SELECT * FROM animal_pens WHERE profile_id = ? AND pen_kind = ?')
         .get(profileId, kind) as
-        | { status: string; ready_at_ms: number | null; dormant_at_ms: number | null }
+        | { status: string; fed_at_ms: number | null; ready_at_ms: number | null; dormant_at_ms: number | null }
         | undefined;
       if (!pen) throw new DomainError(404, 'PEN_NOT_BUILT', `Build ${def.name} first`);
 
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePenStatus(
         String(pen.status),
+        pen.fed_at_ms !== null ? Number(pen.fed_at_ms) : null,
         pen.ready_at_ms !== null ? Number(pen.ready_at_ms) : null,
         pen.dormant_at_ms !== null ? Number(pen.dormant_at_ms) : null,
         nowMs,
+        boostWindows,
       );
       if (state.status !== 'dormant') {
         throw new DomainError(409, 'PEN_NOT_DORMANT', `${def.name} is healthy and does not need revival`);

@@ -80,6 +80,8 @@ describe('API input hardening (P0.3)', () => {
         { label: 'ads start invalid purpose', method: 'POST', url: `/api/profiles/${profileId}/ads/start`, payload: { purpose: 'free_money' } },
         { label: 'ads start minigame_2x missing roundId', method: 'POST', url: `/api/profiles/${profileId}/ads/start`, payload: { purpose: 'minigame_2x' } },
         { label: 'ads claim-2x empty adToken', method: 'POST', url: `/api/profiles/${profileId}/ads/claim-2x`, payload: { roundId: 'r1', adToken: '' } },
+        { label: 'rainstorm activate missing adToken', method: 'POST', url: `/api/profiles/${profileId}/rainstorm/activate`, payload: {} },
+        { label: 'rainstorm activate empty adToken', method: 'POST', url: `/api/profiles/${profileId}/rainstorm/activate`, payload: { adToken: '' } },
       ];
 
       for (const c of invalidCases) {

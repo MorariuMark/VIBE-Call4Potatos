@@ -296,6 +296,7 @@ export interface ProfileSnapshot {
   minigameDailyCap: number;
   nextMinigameAvailableAtMs: number | null;
   minigameMeta: MinigameMetaSnapshot;
+  rainstormBoost: RainstormBoostSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -578,6 +579,27 @@ export interface DevPatchProfileRequest {
   crops?: Partial<Record<CropId, number>>;
   fastForwardSeconds?: number;
   geoTier?: GeoRpmTier;
+}
+
+export interface BoostWindow {
+  startMs: number;
+  endMs: number;
+  multiplier: number;
+}
+
+export interface RainstormBoostSnapshot {
+  active: boolean;
+  multiplier: number;
+  endsAtMs: number | null;
+  remainingSeconds: number;
+  maxStackSeconds: number;
+  windows: BoostWindow[];
+}
+
+export interface ActivateRainstormResponse {
+  profile: ProfileSnapshot;
+  addedSeconds: number;
+  endsAtMs: number;
 }
 
 export interface SeedStack {

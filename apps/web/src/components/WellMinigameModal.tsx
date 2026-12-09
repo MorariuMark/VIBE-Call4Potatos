@@ -3,6 +3,7 @@ import {
   type AdPurpose,
   type MinigameMetaSnapshot,
   type PlayableMinigameId,
+  type RainstormBoostSnapshot,
   type StartAdResponse,
 } from '@valleyyield/shared';
 import { useEffect, useState } from 'react';
@@ -25,6 +26,7 @@ interface WellMinigameModalProps {
   dailyCap: number;
   nextAvailableAtMs: number | null;
   minigameMeta: MinigameMetaSnapshot;
+  rainstormBoost: RainstormBoostSnapshot;
   onClose: () => void;
   onStartMinigame: (gameId: PlayableMinigameId) => Promise<string | null>;
   onCompleteMinigame: (
@@ -33,6 +35,7 @@ interface WellMinigameModalProps {
   ) => Promise<WellMinigameRewardResult | null>;
   onStartAd?: (purpose: AdPurpose, roundId?: string) => Promise<StartAdResponse | null>;
   onClaim2xVideo?: (roundId: string, adToken: string) => Promise<number | null>;
+  onActivateRainstorm?: (adToken: string) => Promise<boolean>;
 }
 
 interface MinigameThumb {
@@ -172,11 +175,13 @@ export function WellMinigameModal({
   dailyCap,
   nextAvailableAtMs,
   minigameMeta,
+  rainstormBoost,
   onClose,
   onStartMinigame,
   onCompleteMinigame,
   onStartAd,
   onClaim2xVideo,
+  onActivateRainstorm,
 }: WellMinigameModalProps) {
   const [activeGameId, setActiveGameId] = useState<PlayableMinigameId | null>(null);
   const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
@@ -187,7 +192,7 @@ export function WellMinigameModal({
     waterGained: number;
     claimed2x: boolean;
   } | null>(null);
-  const [activeAd, setActiveAd] = useState<StartAdResponse | null>(null);
+  const [activeAd, setActiveAd] = useState<(StartAdResponse & { purpose: AdPurpose }) | null>(null);
   const [claimingAd, setClaimingAd] = useState(false);
 
   const isRainCatcher = activeGameId === 'rain_catcher';
@@ -254,25 +259,48 @@ export function WellMinigameModal({
     setClaimingAd(true);
     try {
       const started = await onStartAd('minigame_2x', lastCompleted.roundId);
-      if (started) setActiveAd(started);
+      if (started) setActiveAd({ ...started, purpose: 'minigame_2x' });
+    } finally {
+      setClaimingAd(false);
+    }
+  };
+
+  const handleTriggerRainstormAd = async () => {
+    if (!onStartAd || claimingAd) return;
+    setClaimingAd(true);
+    try {
+      const started = await onStartAd('rainstorm_boost');
+      if (started) setActiveAd({ ...started, purpose: 'rainstorm_boost' });
     } finally {
       setClaimingAd(false);
     }
   };
 
   const handleClaimActiveAd = async () => {
-    if (!activeAd || !onClaim2xVideo || !lastCompleted || claimingAd) return;
+    if (!activeAd || claimingAd) return;
     setClaimingAd(true);
     try {
-      const bonus = await onClaim2xVideo(lastCompleted.roundId, activeAd.token);
-      if (bonus !== null) {
-        setLastCompleted((prev) => (prev ? { ...prev, claimed2x: true } : null));
-        setActiveAd(null);
+      if (activeAd.purpose === 'minigame_2x') {
+        if (!onClaim2xVideo || !lastCompleted) return;
+        const bonus = await onClaim2xVideo(lastCompleted.roundId, activeAd.token);
+        if (bonus !== null) {
+          setLastCompleted((prev) => (prev ? { ...prev, claimed2x: true } : null));
+          setActiveAd(null);
+        }
+      } else if (activeAd.purpose === 'rainstorm_boost' && onActivateRainstorm) {
+        const ok = await onActivateRainstorm(activeAd.token);
+        if (ok) {
+          setActiveAd(null);
+        }
       }
     } finally {
       setClaimingAd(false);
     }
   };
+
+  const stormMins = Math.floor(rainstormBoost.remainingSeconds / 60);
+  const stormSecs = rainstormBoost.remainingSeconds % 60;
+  const stormLabel = `${String(stormMins).padStart(2, '0')}:${String(stormSecs).padStart(2, '0')}`;
 
   const maxCapLabel = GEO_RPM_WATER_CAPS[minigameMeta.geoTier].toFixed(2);
 
@@ -518,11 +546,39 @@ export function WellMinigameModal({
             </button>
           </div>
         )}
+
+        {!isPlayableMinigame && onStartAd && onActivateRainstorm && (
+          <div className="rounded bg-[#dff1ff] border-2 border-[#2864b8] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <div className="pixel-font text-[10px] font-bold text-[#123d73]">
+                ⛈️ 20× RAINSTORM BOOST (SPEED ONLY)
+              </div>
+              <div className="text-[11px] text-[#1c4b82]">
+                {rainstormBoost.active
+                  ? `Active: ${stormLabel} remaining (stacks up to 8h)`
+                  : 'Accelerates crops, crafts, animals & orchard 20× for 30m.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="activate-rainstorm-btn"
+              disabled={claimingAd || rainstormBoost.remainingSeconds >= rainstormBoost.maxStackSeconds}
+              onClick={() => void handleTriggerRainstormAd()}
+              className="zone-chip active pixel-font px-2.5 py-1 text-[9.5px] font-bold disabled:opacity-40"
+            >
+              {rainstormBoost.active ? '⛈️ Stack +30m (5s Ad)' : '⛈️ Watch 5s Ad (+30m)'}
+            </button>
+          </div>
+        )}
       </div>
 
       {activeAd && (
         <StubAdOverlay
-          title="2× Backed Water Video Bonus"
+          title={
+            activeAd.purpose === 'rainstorm_boost'
+              ? '20× Rainstorm Boost (+30m Speed Only)'
+              : '2× Backed Water Video Bonus'
+          }
           watchSeconds={activeAd.watchSeconds}
           busy={claimingAd}
           onClaim={() => void handleClaimActiveAd()}

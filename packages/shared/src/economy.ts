@@ -1,4 +1,14 @@
-import type { CropConfig, CropId, PlotCropStage, RainBarrelSnapshot, RainBarrelTierConfig, SeedStack, ShedUpgradeTier } from './types.js';
+import { effectiveElapsedMs, findCompletionRealMs } from './boost.js';
+import type {
+  BoostWindow,
+  CropConfig,
+  CropId,
+  PlotCropStage,
+  RainBarrelSnapshot,
+  RainBarrelTierConfig,
+  SeedStack,
+  ShedUpgradeTier,
+} from './types.js';
 
 export const MAX_GOLD_PER_WATER = 2.18;
 
@@ -458,6 +468,7 @@ export function evaluatePlotState(
     wateredAtMs: number | null;
   },
   nowMs: number,
+  boostWindows: readonly BoostWindow[] = [],
 ): EvaluatedPlotState {
   if (!input.cropId || input.plantedAtMs === null) {
     return {
@@ -492,7 +503,7 @@ export function evaluatePlotState(
   }
 
   const growthMs = crop.growthSeconds * 1000;
-  const matureAtMs = input.wateredAtMs + growthMs;
+  const matureAtMs = findCompletionRealMs(input.wateredAtMs, growthMs, boostWindows);
   const witherAtMs = matureAtMs + crop.matureGraceSeconds * 1000;
 
   if (nowMs >= witherAtMs) {
@@ -515,7 +526,7 @@ export function evaluatePlotState(
     };
   }
 
-  const elapsedMs = Math.max(0, nowMs - input.wateredAtMs);
+  const elapsedMs = effectiveElapsedMs(input.wateredAtMs, nowMs, boostWindows);
   return {
     stage: 'planted_wet',
     matureAtMs,

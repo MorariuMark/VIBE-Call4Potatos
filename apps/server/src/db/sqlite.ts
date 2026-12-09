@@ -195,6 +195,19 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_minigame_rounds_profile_completed
       ON minigame_rounds(profile_id, completed_at_ms);
 
+    CREATE TABLE IF NOT EXISTS rainstorm_boosts (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      start_ms INTEGER NOT NULL,
+      end_ms INTEGER NOT NULL,
+      multiplier REAL NOT NULL DEFAULT 20,
+      created_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_rainstorm_boosts_profile
+      ON rainstorm_boosts(profile_id, start_ms);
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

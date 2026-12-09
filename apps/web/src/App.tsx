@@ -374,6 +374,7 @@ export function App() {
         const next = evaluatePlotState(
           { cropId: pl.cropId, plantedAtMs: pl.plantedAtMs, wateredAtMs: pl.wateredAtMs },
           estimatedServerNow,
+          snap.rainstormBoost.windows,
         );
         if (next.stage === 'mature') {
           hasMaturePlot = true;
@@ -449,6 +450,15 @@ export function App() {
             break;
           }
         }
+      }
+
+      if (
+        !changed &&
+        snap.rainstormBoost.active &&
+        snap.rainstormBoost.endsAtMs !== null &&
+        estimatedServerNow >= snap.rainstormBoost.endsAtMs
+      ) {
+        changed = true;
       }
 
       if (changed) {
@@ -564,6 +574,7 @@ export function App() {
       const stage = evaluatePlotState(
         { cropId: plot.cropId, plantedAtMs: plot.plantedAtMs, wateredAtMs: plot.wateredAtMs },
         Date.now() + serverClockOffsetRef.current,
+        snap.rainstormBoost.windows,
       ).stage;
 
       if (stage === 'mature') {
@@ -1098,12 +1109,23 @@ export function App() {
       const stage = evaluatePlotState(
         { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
         nowServerMs,
+        profile.rainstormBoost.windows,
       ).stage;
       if (stage === 'mature') ready++;
       else if (stage === 'planted_dry') dry++;
     }
     return { readyPlotCount: ready, dryPlotCount: dry };
   }, [liveTickMs, profile]);
+
+  const isServerRainstormActive = Boolean(
+    profile?.rainstormBoost?.active &&
+      (profile.rainstormBoost.endsAtMs ?? 0) > liveTickMs + serverClockOffsetRef.current,
+  );
+  const effectiveRainstorm = rainstorm || isServerRainstormActive;
+
+  useEffect(() => {
+    managerRef.current?.setTimeOfDay(timeOfDay, effectiveRainstorm);
+  }, [timeOfDay, effectiveRainstorm]);
 
   const handleBatchHarvest = useCallback(() => {
     const snap = profileRef.current;
@@ -1115,6 +1137,7 @@ export function App() {
           evaluatePlotState(
             { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
             nowServerMs,
+            snap.rainstormBoost.windows,
           ).stage === 'mature',
       )
       .map((p) => ({ action: 'harvest', plotId: p.plotId }));
@@ -1173,6 +1196,7 @@ export function App() {
           evaluatePlotState(
             { cropId: p.cropId, plantedAtMs: p.plantedAtMs, wateredAtMs: p.wateredAtMs },
             nowServerMs,
+            snap.rainstormBoost.windows,
           ).stage === 'planted_dry',
       )
       .map((p) => ({ action: 'water', plotId: p.plotId }));
@@ -1913,6 +1937,7 @@ export function App() {
               dailyCap={profile.minigameDailyCap}
               nextAvailableAtMs={profile.nextMinigameAvailableAtMs}
               minigameMeta={profile.minigameMeta}
+              rainstormBoost={profile.rainstormBoost}
               onClose={() => setWellModalOpen(false)}
               onStartMinigame={async (gameId) => {
                 try {
@@ -1976,6 +2001,19 @@ export function App() {
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : '2× ad reward failed');
                   return null;
+                }
+              }}
+              onActivateRainstorm={async (adToken) => {
+                try {
+                  const res = await apiClient.activateRainstorm(profile.id, adToken);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playWater();
+                  pushFloatingReward('⛈️ 20× RAINSTORM!', 'water', 50, 34);
+                  showToast('20× Rainstorm Boost active for +30m (growth/craft speed only)!');
+                  return true;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Rainstorm activation failed');
+                  return false;
                 }
               }}
             />

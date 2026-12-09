@@ -110,6 +110,23 @@ export function TopBar({
     harvestGold: profile.harvestGold,
   });
   const [pop, setPop] = useState<{ water?: boolean; wood?: boolean; bucks?: boolean; gold?: boolean }>({});
+  const [stormSecondsLeft, setStormSecondsLeft] = useState<number>(() =>
+    profile.rainstormBoost.active ? profile.rainstormBoost.remainingSeconds : 0,
+  );
+
+  useEffect(() => {
+    if (!profile.rainstormBoost.active || profile.rainstormBoost.remainingSeconds <= 0) {
+      setStormSecondsLeft(0);
+      return;
+    }
+    const localEndMs = Date.now() + profile.rainstormBoost.remainingSeconds * 1000;
+    const syncRemaining = () => {
+      setStormSecondsLeft(Math.max(0, Math.ceil((localEndMs - Date.now()) / 1000)));
+    };
+    syncRemaining();
+    const id = window.setInterval(syncRemaining, 1000);
+    return () => window.clearInterval(id);
+  }, [profile.rainstormBoost.active, profile.rainstormBoost.remainingSeconds, profile.rainstormBoost.endsAtMs]);
 
   useEffect(() => {
     const prev = prevRef.current;
@@ -390,9 +407,14 @@ export function TopBar({
         </div>
       )}
 
-      {rainstorm && (
-        <div className="wood-panel px-2 py-0.5 pixel-font text-[9px] text-[#1c4b82] font-bold">
-          🌧 20× RAINSTORM PREVIEW (SPEED ONLY)
+      {(stormSecondsLeft > 0 || rainstorm) && (
+        <div
+          data-testid="rainstorm-hud-timer"
+          className="wood-panel px-2 py-0.5 pixel-font text-[9px] text-[#1c4b82] font-bold"
+        >
+          {stormSecondsLeft > 0
+            ? `⛈️ 20× RAINSTORM (${String(Math.floor(stormSecondsLeft / 60)).padStart(2, '0')}:${String(stormSecondsLeft % 60).padStart(2, '0')} • SPEED ONLY)`
+            : '🌧 20× RAINSTORM PREVIEW (SPEED ONLY)'}
         </div>
       )}
     </div>

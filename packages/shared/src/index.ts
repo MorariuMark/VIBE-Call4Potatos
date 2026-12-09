@@ -2,6 +2,7 @@ export * from './types.js';
 export * from './grid.js';
 export * from './starterLayout.js';
 export * from './economy.js';
+export * from './boost.js';
 export * from './items.js';
 export * from './production.js';
 export * from './orders.js';

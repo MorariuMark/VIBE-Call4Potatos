@@ -35,6 +35,7 @@ import {
   evaluatePlotState,
   evaluateQuarryStatus,
   evaluateRainBarrel,
+  evaluateRainstormBoostStatus,
   footprintsOverlap,
   getAxeWoodBonus,
   getBoatCrateCount,
@@ -81,6 +82,7 @@ import { emitGameEventInTx, loadQuestStateSnapshot } from './QuestRepository.js'
 import { loadAnimalPensSnapshot } from './AnimalRepository.js';
 import { loadOrchardTreesSnapshot } from './OrchardRepository.js';
 import { loadBuildingsSnapshot } from './ProductionRepository.js';
+import { loadBoostWindows } from './RainstormRepository.js';
 import {
   mintGoldWithCapInTx,
   spendWaterInTx,
@@ -173,6 +175,7 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM animal_pens WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM orchard_trees WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM ad_video_tokens WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM rainstorm_boosts WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -218,6 +221,7 @@ export class FarmRepository {
       );
 
     const placementById = new Map(placements.map((pl) => [pl.id, pl]));
+    const boostWindows = loadBoostWindows(this.db, profileId);
 
     const plots: PlotSnapshot[] = this.db
       .prepare(
@@ -230,7 +234,11 @@ export class FarmRepository {
         const cropId = r.crop_id ? (String(r.crop_id) as CropId) : null;
         const plantedAtMs = r.planted_at_ms !== null ? Number(r.planted_at_ms) : null;
         const wateredAtMs = r.watered_at_ms !== null ? Number(r.watered_at_ms) : null;
-        const evalState = evaluatePlotState({ cropId, plantedAtMs, wateredAtMs }, nowMs);
+        const evalState = evaluatePlotState(
+          { cropId, plantedAtMs, wateredAtMs },
+          nowMs,
+          boostWindows,
+        );
         const pl = placementById.get(plotId);
         return {
           plotId,
@@ -356,11 +364,12 @@ export class FarmRepository {
         firstPlayBonusAvailable: minigameStatus.roundsToday === 0,
         personalBests: this.loadPersonalBests(profileId),
       },
+      rainstormBoost: evaluateRainstormBoostStatus(boostWindows, nowMs),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
-      buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
-      animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs),
-      orchardTrees: loadOrchardTreesSnapshot(this.db, profileId, nowMs),
+      buildings: loadBuildingsSnapshot(this.db, profileId, nowMs, boostWindows),
+      animalPens: loadAnimalPensSnapshot(this.db, profileId, nowMs, boostWindows),
+      orchardTrees: loadOrchardTreesSnapshot(this.db, profileId, nowMs, boostWindows),
       tools: {
         hoeTier: Number(p.hoe_tier ?? 1),
         canTier: Number(p.can_tier ?? 1),
@@ -428,6 +437,7 @@ export class FarmRepository {
       }
 
       const plotRow = this.requirePlotRow(profileId, plotId);
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePlotState(
         {
           cropId: plotRow.crop_id ? (String(plotRow.crop_id) as CropId) : null,
@@ -435,6 +445,7 @@ export class FarmRepository {
           wateredAtMs: plotRow.watered_at_ms !== null ? Number(plotRow.watered_at_ms) : null,
         },
         nowMs,
+        boostWindows,
       );
 
       if (state.stage !== 'empty') {
@@ -468,6 +479,7 @@ export class FarmRepository {
       const p = this.requireProfileRow(profileId);
       const plotRow = this.requirePlotRow(profileId, plotId);
       const cropId = plotRow.crop_id ? (String(plotRow.crop_id) as CropId) : null;
+      const boostWindows = loadBoostWindows(this.db, profileId);
 
       const state = evaluatePlotState(
         {
@@ -476,6 +488,7 @@ export class FarmRepository {
           wateredAtMs: plotRow.watered_at_ms !== null ? Number(plotRow.watered_at_ms) : null,
         },
         nowMs,
+        boostWindows,
       );
 
       if (state.stage !== 'planted_dry' || !cropId) {
@@ -527,6 +540,7 @@ export class FarmRepository {
       const p = this.requireProfileRow(profileId);
       const plotRow = this.requirePlotRow(profileId, plotId);
       const cropId = plotRow.crop_id ? (String(plotRow.crop_id) as CropId) : null;
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePlotState(
         {
           cropId,
@@ -534,6 +548,7 @@ export class FarmRepository {
           wateredAtMs: plotRow.watered_at_ms !== null ? Number(plotRow.watered_at_ms) : null,
         },
         nowMs,
+        boostWindows,
       );
 
       if (state.stage !== 'mature' || !cropId) {
@@ -684,6 +699,7 @@ export class FarmRepository {
       let currentXp = Number(p.xp);
       let currentLevel = Number(p.level);
 
+      const boostWindows = loadBoostWindows(this.db, profileId);
       for (const row of plotRows) {
         const plotId = String(row.plot_id);
         const cropId = row.crop_id ? (String(row.crop_id) as CropId) : null;
@@ -694,6 +710,7 @@ export class FarmRepository {
             wateredAtMs: row.watered_at_ms !== null ? Number(row.watered_at_ms) : null,
           },
           nowMs,
+          boostWindows,
         );
 
         if (state.stage !== 'mature' || !cropId) continue;
@@ -808,6 +825,7 @@ export class FarmRepository {
       this.requireProfileRow(profileId);
       const plotRow = this.requirePlotRow(profileId, plotId);
       const cropId = plotRow.crop_id ? (String(plotRow.crop_id) as CropId) : null;
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const state = evaluatePlotState(
         {
           cropId,
@@ -815,6 +833,7 @@ export class FarmRepository {
           wateredAtMs: plotRow.watered_at_ms !== null ? Number(plotRow.watered_at_ms) : null,
         },
         nowMs,
+        boostWindows,
       );
 
       if (state.stage !== 'withered') {
@@ -1349,6 +1368,7 @@ export class FarmRepository {
       'UPDATE profiles SET backed_water_spent = backed_water_spent + ? WHERE id = ?',
     );
 
+    const boostWindows = loadBoostWindows(this.db, profileId);
     for (const row of plotRows) {
       const plotId = String(row.plot_id);
       const cropId = row.crop_id ? (String(row.crop_id) as CropId) : null;
@@ -1359,6 +1379,7 @@ export class FarmRepository {
           wateredAtMs: row.watered_at_ms !== null ? Number(row.watered_at_ms) : null,
         },
         nowMs,
+        boostWindows,
       );
       if (state.stage !== 'planted_dry' || !cropId) continue;
 
@@ -1972,6 +1993,13 @@ export class FarmRepository {
             `UPDATE orchard_trees
              SET watered_at_ms = CASE WHEN watered_at_ms IS NOT NULL THEN watered_at_ms - ? ELSE NULL END,
                  ready_at_ms = CASE WHEN ready_at_ms IS NOT NULL THEN ready_at_ms - ? ELSE NULL END
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE rainstorm_boosts
+             SET start_ms = start_ms - ?, end_ms = end_ms - ?
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, profileId);

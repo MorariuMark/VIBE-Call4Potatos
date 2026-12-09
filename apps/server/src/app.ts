@@ -24,6 +24,7 @@ import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
 import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
+import { RainstormRepository } from './repositories/RainstormRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
   assertCropId,
@@ -55,6 +56,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const animalRepo = new AnimalRepository(db, repo, runtime);
   const workshopRepo = new WorkshopRepository(db, repo, runtime);
   const orchardRepo = new OrchardRepository(db, repo, runtime);
+  const rainstormRepo = new RainstormRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
@@ -371,6 +373,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const roundId = assertNonEmptyString(body.roundId, 'roundId', 128);
     const adToken = assertNonEmptyString(body.adToken, 'adToken', 128);
     return minigameRepo.claim2xVideoBonus(id, roundId, adToken, adProvider);
+  });
+
+  app.post('/api/profiles/:id/rainstorm/activate', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { adToken?: unknown };
+    const adToken = assertNonEmptyString(body.adToken, 'adToken', 128);
+    return rainstormRepo.activateBoost(id, adToken, adProvider);
   });
 
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {

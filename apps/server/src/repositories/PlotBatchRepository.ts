@@ -9,6 +9,7 @@ import {
   evaluatePlotState,
   getHoeGoldenBonusPct,
   levelForXp,
+  type BoostWindow,
   type CropId,
   type PlotBatchAction,
   type PlotBatchItemResult,
@@ -18,6 +19,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 import { emitGameEventInTx } from './QuestRepository.js';
+import { loadBoostWindows } from './RainstormRepository.js';
 import { spendWaterInTx } from './solvency.js';
 
 function round4(val: number): number {
@@ -67,6 +69,7 @@ export class PlotBatchRepository {
         Boolean(profile.barn_repaired),
       );
 
+      const boostWindows = loadBoostWindows(this.db, profileId);
       let plantedAny = false;
 
       for (const item of actions) {
@@ -84,6 +87,7 @@ export class PlotBatchRepository {
               hoeTier,
             },
             nowMs,
+            boostWindows,
           );
           currentWater = res.nextState.water;
           currentBucks = res.nextState.bucks;
@@ -149,6 +153,7 @@ export class PlotBatchRepository {
       hoeTier: number;
     },
     nowMs: number,
+    boostWindows: readonly BoostWindow[],
   ): {
     result: PlotBatchItemResult;
     nextState: typeof state;
@@ -168,6 +173,7 @@ export class PlotBatchRepository {
         wateredAtMs: plotRow.watered_at_ms !== null ? Number(plotRow.watered_at_ms) : null,
       },
       nowMs,
+      boostWindows,
     );
 
     if (item.action === 'plant') {

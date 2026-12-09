@@ -6,6 +6,7 @@ import {
   calculateShedUsed,
   evaluateOrchardTreeState,
   levelForXp,
+  type BoostWindow,
   type HarvestOrchardResponse,
   type OrchardTreeKind,
   type OrchardTreeSnapshot,
@@ -15,6 +16,7 @@ import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { DomainError, type FarmRepository } from './FarmRepository.js';
 import { emitGameEventInTx } from './QuestRepository.js';
+import { loadBoostWindows } from './RainstormRepository.js';
 import { spendWaterInTx } from './solvency.js';
 
 /**
@@ -24,6 +26,7 @@ export function loadOrchardTreesSnapshot(
   db: DatabaseSync,
   profileId: string,
   nowMs: number,
+  boostWindows: readonly BoostWindow[] = [],
 ): OrchardTreeSnapshot[] {
   const rows = db
     .prepare(
@@ -45,7 +48,13 @@ export function loadOrchardTreesSnapshot(
     const readyAtMs = r.ready_at_ms !== null && r.ready_at_ms !== undefined ? Number(r.ready_at_ms) : null;
     const wateredAtMs =
       r.watered_at_ms !== null && r.watered_at_ms !== undefined ? Number(r.watered_at_ms) : null;
-    const evalState = evaluateOrchardTreeState(String(r.status), readyAtMs, nowMs);
+    const evalState = evaluateOrchardTreeState(
+      String(r.status),
+      readyAtMs,
+      nowMs,
+      wateredAtMs,
+      boostWindows,
+    );
     return {
       id: String(r.id),
       slotIndex: Number(r.slot_index),
@@ -176,18 +185,21 @@ export class OrchardRepository {
 
       const tree = this.db
         .prepare(
-          'SELECT id, tree_kind, status, ready_at_ms FROM orchard_trees WHERE profile_id = ? AND id = ?',
+          'SELECT id, tree_kind, status, watered_at_ms, ready_at_ms FROM orchard_trees WHERE profile_id = ? AND id = ?',
         )
         .get(profileId, treeId) as
-        | { id: string; tree_kind: string; status: string; ready_at_ms: number | null }
+        | { id: string; tree_kind: string; status: string; watered_at_ms: number | null; ready_at_ms: number | null }
         | undefined;
       if (!tree) throw new DomainError(404, 'TREE_NOT_FOUND', 'Orchard tree not found');
 
       const def = ORCHARD_TREE_DEFS[tree.tree_kind as OrchardTreeKind];
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const evalState = evaluateOrchardTreeState(
         String(tree.status),
         tree.ready_at_ms !== null ? Number(tree.ready_at_ms) : null,
         nowMs,
+        tree.watered_at_ms !== null ? Number(tree.watered_at_ms) : null,
+        boostWindows,
       );
       if (evalState.status !== 'dry') {
         throw new DomainError(
@@ -244,18 +256,21 @@ export class OrchardRepository {
 
       const tree = this.db
         .prepare(
-          'SELECT id, tree_kind, status, ready_at_ms FROM orchard_trees WHERE profile_id = ? AND id = ?',
+          'SELECT id, tree_kind, status, watered_at_ms, ready_at_ms FROM orchard_trees WHERE profile_id = ? AND id = ?',
         )
         .get(profileId, treeId) as
-        | { id: string; tree_kind: string; status: string; ready_at_ms: number | null }
+        | { id: string; tree_kind: string; status: string; watered_at_ms: number | null; ready_at_ms: number | null }
         | undefined;
       if (!tree) throw new DomainError(404, 'TREE_NOT_FOUND', 'Orchard tree not found');
 
       const def = ORCHARD_TREE_DEFS[tree.tree_kind as OrchardTreeKind];
+      const boostWindows = loadBoostWindows(this.db, profileId);
       const evalState = evaluateOrchardTreeState(
         String(tree.status),
         tree.ready_at_ms !== null ? Number(tree.ready_at_ms) : null,
         nowMs,
+        tree.watered_at_ms !== null ? Number(tree.watered_at_ms) : null,
+        boostWindows,
       );
       if (evalState.status !== 'ready') {
         throw new DomainError(

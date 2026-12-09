@@ -1,4 +1,5 @@
 import type {
+  ActivateRainstormResponse,
   AdPurpose,
   AutoFarmRunResult,
   AnimalPenKind,
@@ -288,6 +289,11 @@ export const apiClient = {
     request<Claim2xVideoResponse>(`/api/profiles/${id}/ads/claim-2x`, {
       method: 'POST',
       body: JSON.stringify({ roundId, adToken }),
+    }),
+  activateRainstorm: (id: string, adToken: string) =>
+    request<ActivateRainstormResponse>(`/api/profiles/${id}/rainstorm/activate`, {
+      method: 'POST',
+      body: JSON.stringify({ adToken }),
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
     request<{ profile: ProfileSnapshot }>(`/api/dev/profiles/${id}`, {

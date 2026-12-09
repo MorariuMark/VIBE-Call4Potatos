@@ -1,6 +1,8 @@
+import { findCompletionRealMs } from './boost.js';
 import { CROP_CONFIGS } from './economy.js';
 import type {
   AnimalPenKind,
+  BoostWindow,
   BuildingKind,
   CropId,
   OrchardTreeKind,
@@ -655,15 +657,21 @@ export function evaluateOrchardTreeState(
   rawStatus: string,
   readyAtMs: number | null,
   nowMs: number,
+  wateredAtMs: number | null = null,
+  boostWindows: readonly BoostWindow[] = [],
 ): { status: OrchardTreeStatus; remainingSeconds: number } {
   if (rawStatus === 'ready') {
     return { status: 'ready', remainingSeconds: 0 };
   }
   if (rawStatus === 'growing' && readyAtMs !== null) {
-    if (nowMs >= readyAtMs) {
+    const effectiveReadyAtMs =
+      wateredAtMs !== null && boostWindows.length > 0
+        ? findCompletionRealMs(wateredAtMs, Math.max(0, readyAtMs - wateredAtMs), boostWindows)
+        : readyAtMs;
+    if (nowMs >= effectiveReadyAtMs) {
       return { status: 'ready', remainingSeconds: 0 };
     }
-    return { status: 'growing', remainingSeconds: Math.ceil((readyAtMs - nowMs) / 1000) };
+    return { status: 'growing', remainingSeconds: Math.ceil((effectiveReadyAtMs - nowMs) / 1000) };
   }
   return { status: 'dry', remainingSeconds: 0 };
 }
