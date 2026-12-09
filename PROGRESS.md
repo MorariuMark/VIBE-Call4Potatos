@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S7.5
+## Next Task: S8.1
 
 ## Current Status
-- **Active Phase:** Sprint 7 — Retention & Cozy Meta
+- **Active Phase:** Sprint 8 — Monetization & Payout Rails (Stubs)
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-6-complete`
+- **Last Verified Commit:** `sprint-7-complete`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -90,7 +90,7 @@
 - [x] S7.2 Harvest Wheel (4h free + 3 ad spins/day, EV <= 60%)
 - [x] S7.3 Mystery crates (Bucks only, visible odds, 15-crate pity)
 - [x] S7.4 Farmer cosmetics (hat/shirt palettes, custom farm sign)
-- [ ] S7.5 Sprint 7 Bug Bash (`sprint-7-complete`)
+- [x] S7.5 Sprint 7 Bug Bash (`sprint-7-complete`)
 
 ### Sprint 8 — Monetization & Payout Rails (Stubs)
 - [ ] S8.1 Offerwall/survey adapters + mock S2S (`HMAC` + `transaction_id` dedupe + `pending_gold`)
