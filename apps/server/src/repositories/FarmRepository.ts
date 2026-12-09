@@ -66,6 +66,7 @@ import {
 import { runImmediateTransaction } from '../db/sqlite.js';
 import { defaultServerRuntime, type ServerRuntime } from '../runtime.js';
 import { emitGameEventInTx, loadQuestStateSnapshot } from './QuestRepository.js';
+import { loadBuildingsSnapshot } from './ProductionRepository.js';
 import {
   mintGoldWithCapInTx,
   spendWaterInTx,
@@ -153,6 +154,8 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM profile_stats WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM daily_streaks WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM unlocked_cosmetics WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM production_jobs WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM production_buildings WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -332,6 +335,7 @@ export class FarmRepository {
       nextMinigameAvailableAtMs: minigameStatus.nextAvailableAtMs,
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
+      buildings: loadBuildingsSnapshot(this.db, profileId, nowMs),
       serverTimeMs: nowMs,
     };
   }
@@ -1899,6 +1903,13 @@ export class FarmRepository {
              WHERE id = ?`,
           )
           .run(shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE production_jobs
+             SET started_at_ms = started_at_ms - ?, completes_at_ms = completes_at_ms - ?
+             WHERE profile_id = ? AND collected_at_ms IS NULL`,
+          )
+          .run(shiftMs, shiftMs, profileId);
       }
     });
 

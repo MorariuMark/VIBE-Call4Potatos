@@ -1,6 +1,8 @@
 import cors from '@fastify/cors';
 import {
+  BUILDING_DEFS,
   TILE_SIZE,
+  type BuildingKind,
   type DevPatchProfileRequest,
   type UpdateAutoFarmRequest,
 } from '@valleyyield/shared';
@@ -10,6 +12,7 @@ import { openSqliteDatabase } from './db/sqlite.js';
 import { DomainError, FarmRepository } from './repositories/FarmRepository.js';
 import { MinigameRepository } from './repositories/MinigameRepository.js';
 import { PlotBatchRepository } from './repositories/PlotBatchRepository.js';
+import { ProductionRepository } from './repositories/ProductionRepository.js';
 import { QuestRepository } from './repositories/QuestRepository.js';
 import { RainBarrelRepository } from './repositories/RainBarrelRepository.js';
 import {
@@ -38,6 +41,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const plotBatchRepo = new PlotBatchRepository(db, repo, runtime);
   const rainBarrelRepo = new RainBarrelRepository(db, repo, runtime);
   const questRepo = new QuestRepository(db, repo, runtime);
+  const productionRepo = new ProductionRepository(db, repo, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
 
@@ -362,6 +366,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/profiles/:id/daily-streak/claim', async (req) => {
     const { id } = req.params as { id: string };
     return questRepo.claimDailyStreak(id);
+  });
+
+  app.post('/api/profiles/:id/buildings/:kind/build', async (req) => {
+    const { id, kind } = req.params as { id: string; kind: string };
+    if (!(kind in BUILDING_DEFS)) {
+      throw new DomainError(400, 'INVALID_BUILDING', `Unknown building: ${kind}`);
+    }
+    return { profile: productionRepo.buildBuilding(id, kind as BuildingKind) };
+  });
+
+  app.post('/api/profiles/:id/buildings/:kind/upgrade-slots', async (req) => {
+    const { id, kind } = req.params as { id: string; kind: string };
+    if (!(kind in BUILDING_DEFS)) {
+      throw new DomainError(400, 'INVALID_BUILDING', `Unknown building: ${kind}`);
+    }
+    return { profile: productionRepo.upgradeQueueSlots(id, kind as BuildingKind) };
+  });
+
+  app.post('/api/profiles/:id/buildings/:kind/jobs', async (req) => {
+    const { id, kind } = req.params as { id: string; kind: string };
+    if (!(kind in BUILDING_DEFS)) {
+      throw new DomainError(400, 'INVALID_BUILDING', `Unknown building: ${kind}`);
+    }
+    const body = (req.body ?? {}) as { recipeId?: unknown };
+    const recipeId = assertNonEmptyString(body.recipeId, 'recipeId', 64);
+    return productionRepo.startJob(id, kind as BuildingKind, recipeId);
+  });
+
+  app.post('/api/profiles/:id/jobs/:jobId/collect', async (req) => {
+    const { id, jobId } = req.params as { id: string; jobId: string };
+    const cleanJobId = assertNonEmptyString(jobId, 'jobId', 128);
+    return productionRepo.collectJob(id, cleanJobId);
   });
 
   app.post('/api/profiles/:id/orders/:orderId/deliver', async (req) => {

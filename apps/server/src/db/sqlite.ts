@@ -221,6 +221,29 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
       PRIMARY KEY (profile_id, cosmetic_id),
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS production_buildings (
+      profile_id TEXT NOT NULL,
+      building_kind TEXT NOT NULL,
+      queue_slots INTEGER NOT NULL DEFAULT 2,
+      built_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, building_kind),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS production_jobs (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      building_kind TEXT NOT NULL,
+      recipe_id TEXT NOT NULL,
+      started_at_ms INTEGER NOT NULL,
+      completes_at_ms INTEGER NOT NULL,
+      collected_at_ms INTEGER,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_production_jobs_profile_active
+      ON production_jobs(profile_id, collected_at_ms);
   `);
 
   const profileCols = new Set(

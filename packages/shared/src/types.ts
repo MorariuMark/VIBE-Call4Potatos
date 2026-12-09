@@ -254,7 +254,41 @@ export interface ProfileSnapshot {
   nextMinigameAvailableAtMs: number | null;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
+  buildings: BuildingSnapshot[];
   serverTimeMs: number;
+}
+
+export type BuildingKind =
+  | 'sawmill'
+  | 'feed_mill'
+  | 'bakery'
+  | 'preserves_kitchen'
+  | 'loom'
+  | 'dairy';
+
+export type AnimalPenKind = 'chicken_coop' | 'pig_pen' | 'sheep_pasture' | 'cow_stall';
+
+export type ToolKind = 'hoe' | 'can' | 'axe';
+
+export type ProductionJobStatus = 'queued' | 'in_progress' | 'ready';
+
+export interface ProductionJobSnapshot {
+  id: string;
+  buildingKind: BuildingKind;
+  recipeId: string;
+  outputItemKey: string;
+  outputQty: number;
+  startedAtMs: number;
+  completesAtMs: number;
+  status: ProductionJobStatus;
+  remainingSeconds: number;
+}
+
+export interface BuildingSnapshot {
+  kind: BuildingKind;
+  built: boolean;
+  queueSlots: number;
+  jobs: ProductionJobSnapshot[];
 }
 
 export interface RainBarrelTierConfig {

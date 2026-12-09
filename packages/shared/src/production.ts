@@ -1,17 +1,7 @@
 import { CROP_CONFIGS } from './economy.js';
-import type { CropId } from './types.js';
+import type { AnimalPenKind, BuildingKind, CropId, ToolKind } from './types.js';
 
-export type BuildingKind =
-  | 'sawmill'
-  | 'feed_mill'
-  | 'bakery'
-  | 'preserves_kitchen'
-  | 'loom'
-  | 'dairy';
-
-export type AnimalPenKind = 'chicken_coop' | 'pig_pen' | 'sheep_pasture' | 'cow_stall';
-
-export type ToolKind = 'hoe' | 'can' | 'axe';
+export type { AnimalPenKind, BuildingKind, ToolKind };
 
 export interface BuildingDef {
   kind: BuildingKind;
