@@ -2241,6 +2241,37 @@ export function App() {
                 });
               }}
               onConvertCropToSeeds={handleConvertCropToSeeds}
+              onListStandItem={(slotIndex, itemKey, qty, pricePerUnitBucks) => {
+                void runAction(async () => {
+                  const res = await apiClient.listStandItem(
+                    profile.id,
+                    slotIndex,
+                    itemKey,
+                    qty,
+                    pricePerUnitBucks,
+                  );
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
+                  showToast(`Listed ${qty}× on Roadside Stand slot #${slotIndex + 1}!`);
+                });
+              }}
+              onCollectStandSlot={(slotIndex) => {
+                void runAction(async () => {
+                  const res = await apiClient.collectStandSlot(profile.id, slotIndex);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playCoin();
+                  pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 50, 42);
+                  showToast(`Collected +${res.bucksGained} Farm Bucks from Roadside Stand!`);
+                });
+              }}
+              onCancelStandSlot={(slotIndex) => {
+                void runAction(async () => {
+                  const res = await apiClient.cancelStandSlot(profile.id, slotIndex);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playUiClick();
+                  showToast('Returned Roadside Stand items to your Shed.');
+                });
+              }}
             />
           )}
 

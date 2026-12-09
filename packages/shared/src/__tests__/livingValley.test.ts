@@ -3,6 +3,8 @@ import {
   MAX_FARM_BEAUTY_XP_PCT,
   applyBeautyXpBonus,
   calculateFarmBeauty,
+  calculateStandPriceBounds,
+  calculateStandSaleSeconds,
 } from '../index.js';
 
 describe('Living Valley S6.1 Farm Beauty & Scarecrow math', () => {
@@ -31,5 +33,13 @@ describe('Living Valley S6.1 Farm Beauty & Scarecrow math', () => {
     expect(applyBeautyXpBonus(20, 0)).toBe(20);
     expect(applyBeautyXpBonus(20, 10)).toBe(22);
     expect(applyBeautyXpBonus(20, 99)).toBe(22);
+  });
+
+  it('computes +-50% Roadside Stand price bounds and deterministic sale duration (S6.3)', () => {
+    expect(calculateStandPriceBounds(10)).toEqual({ min: 5, max: 15 });
+    expect(calculateStandPriceBounds(1)).toEqual({ min: 1, max: 2 });
+    expect(calculateStandSaleSeconds(5, 10)).toBe(90);
+    expect(calculateStandSaleSeconds(10, 10)).toBe(180);
+    expect(calculateStandSaleSeconds(15, 10)).toBe(360);
   });
 });

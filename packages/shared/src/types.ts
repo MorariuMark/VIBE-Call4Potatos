@@ -122,6 +122,25 @@ export interface FulfillVisitorResponse {
   rewardXp: number;
 }
 
+export interface RoadsideListingSnapshot {
+  slotIndex: number;
+  itemKey: string;
+  quantity: number;
+  pricePerUnitBucks: number;
+  totalBucks: number;
+  listedAtMs: number;
+  sellsAtMs: number;
+  status: 'listed' | 'sold';
+  remainingSeconds: number;
+}
+
+export interface CollectStandResponse {
+  profile: ProfileSnapshot;
+  bucksGained: number;
+  itemKey: string;
+  quantity: number;
+}
+
 export interface GridFootprint {
   footprintW: number;
   footprintD: number;
@@ -342,6 +361,7 @@ export interface ProfileSnapshot {
   rainstormBoost: RainstormBoostSnapshot;
   farmBeauty: FarmBeautySnapshot;
   visitors: VillagerVisitorSnapshot[];
+  roadsideStand: RoadsideListingSnapshot[];
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];

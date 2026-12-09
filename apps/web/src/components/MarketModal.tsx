@@ -2,13 +2,16 @@ import {
   CROP_CONFIGS,
   CROP_TO_SEED_RATIOS,
   ITEM_DEFS,
+  ROADSIDE_MAX_SLOTS,
+  calculateStandPriceBounds,
+  calculateStandSaleSeconds,
   getCropAverageMetrics,
   getMaxSeedConversionBatches,
   type CropId,
   type ItemDef,
   type ProfileSnapshot,
 } from '@valleyyield/shared';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface MarketModalProps {
   profile: ProfileSnapshot;
@@ -18,9 +21,17 @@ interface MarketModalProps {
   onSellCrop: (cropId: CropId, quantity: number, currency: 'bucks' | 'gold') => void;
   onSellItem?: (itemKey: string, quantity: number, currency: 'bucks' | 'gold') => void;
   onConvertCropToSeeds: (cropId: CropId, batches: number) => void;
+  onListStandItem?: (
+    slotIndex: number,
+    itemKey: string,
+    quantity: number,
+    pricePerUnitBucks: number,
+  ) => void;
+  onCollectStandSlot?: (slotIndex: number) => void;
+  onCancelStandSlot?: (slotIndex: number) => void;
 }
 
-type MarketTab = 'buy' | 'sell';
+type MarketTab = 'buy' | 'sell' | 'stand';
 
 const CROP_BADGES: Record<CropId, { emoji: string; accent: string }> = {
   wheat: { emoji: '🌾', accent: 'bg-[#f8e39b] border-[#c4922c]' },
@@ -55,8 +66,21 @@ export function MarketModal({
   onSellCrop,
   onSellItem,
   onConvertCropToSeeds,
+  onListStandItem,
+  onCollectStandSlot,
+  onCancelStandSlot,
 }: MarketModalProps) {
   const [tab, setTab] = useState<MarketTab>('buy');
+  const [standItemKey, setStandItemKey] = useState<string>('crop:wheat');
+  const [standQty, setStandQty] = useState<number>(1);
+  const [standPrice, setStandPrice] = useState<number>(5);
+  const [standDeltaSec, setStandDeltaSec] = useState<number>(0);
+
+  useEffect(() => {
+    setStandDeltaSec(0);
+    const id = window.setInterval(() => setStandDeltaSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [profile.serverTimeMs]);
 
   const crops = useMemo(() => Object.values(CROP_CONFIGS), []);
 
@@ -87,6 +111,41 @@ export function MarketModal({
       otherSellableEntries.reduce((sum, entry) => sum + entry.qty, 0),
     [harvestedEntries, otherSellableEntries],
   );
+
+  const allSellableEntries = useMemo(() => {
+    const out: Array<{ itemKey: string; name: string; baseBucks: number; qty: number }> = [];
+    for (const e of harvestedEntries) {
+      out.push({
+        itemKey: `crop:${e.crop.id}`,
+        name: e.crop.name,
+        baseBucks: e.crop.sellBucksPerUnit,
+        qty: e.qty,
+      });
+    }
+    for (const o of otherSellableEntries) {
+      out.push({
+        itemKey: o.item.key,
+        name: o.item.name,
+        baseBucks: o.item.sellBucksPerUnit,
+        qty: o.qty,
+      });
+    }
+    return out;
+  }, [harvestedEntries, otherSellableEntries]);
+
+  const activeStandEntry =
+    allSellableEntries.find((e) => e.itemKey === standItemKey) ?? allSellableEntries[0] ?? null;
+
+  useEffect(() => {
+    if (activeStandEntry) {
+      if (activeStandEntry.itemKey !== standItemKey) {
+        setStandItemKey(activeStandEntry.itemKey);
+      }
+      setStandQty((q) => Math.max(1, Math.min(q, activeStandEntry.qty)));
+      const b = calculateStandPriceBounds(activeStandEntry.baseBucks);
+      setStandPrice((p) => (p < b.min || p > b.max ? activeStandEntry.baseBucks : p));
+    }
+  }, [activeStandEntry, standItemKey]);
 
   const usedShedFromCrops = profile.shedUsed;
 
@@ -135,8 +194,8 @@ export function MarketModal({
           </div>
         </div>
 
-        {/* Buy / Sell Tabs */}
-        <div className="grid grid-cols-2 gap-1.5">
+        {/* Buy / Sell / Stand Tabs */}
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             data-testid="market-tab-buy"
@@ -151,12 +210,189 @@ export function MarketModal({
             onClick={() => setTab('sell')}
             className={`zone-chip pixel-font py-1.5 font-bold ${tab === 'sell' ? 'active' : ''}`}
           >
-            🧺 Sell Crops ({totalHarvestUnits})
+            🧺 Sell ({totalHarvestUnits})
+          </button>
+          <button
+            type="button"
+            data-testid="market-tab-stand"
+            onClick={() => setTab('stand')}
+            className={`zone-chip pixel-font py-1.5 font-bold ${tab === 'stand' ? 'active' : ''}`}
+          >
+            🏪 Stand ({profile.roadsideStand.length}/{ROADSIDE_MAX_SLOTS})
           </button>
         </div>
 
         {/* Scrollable Content */}
         <div className="wood-inner p-2.5 overflow-y-auto flex-1 flex flex-col gap-2 text-xs">
+          {tab === 'stand' && (
+            <div className="flex flex-col gap-2">
+              <div className="rounded border border-[#b57a42] bg-[#fff8dc] p-2 text-[11px] text-[#5e3414]">
+                Set prices ±50% vs market base! Lower prices attract travelers faster (~90s vs ~360s).
+              </div>
+
+              {activeStandEntry && (() => {
+                const bounds = calculateStandPriceBounds(activeStandEntry.baseBucks);
+                const clampedPrice = Math.max(bounds.min, Math.min(bounds.max, standPrice));
+                const estSec = calculateStandSaleSeconds(clampedPrice, activeStandEntry.baseBucks);
+                return (
+                  <div className="rounded border-2 border-[#a86c32] bg-[#faebd0] p-2.5 flex flex-col gap-2">
+                    <div className="pixel-font text-[10.5px] font-bold">
+                      📦 Configure New Listing
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                      <select
+                        data-testid="stand-item-select"
+                        value={activeStandEntry.itemKey}
+                        onChange={(e) => {
+                          const next = allSellableEntries.find((x) => x.itemKey === e.target.value);
+                          if (next) {
+                            setStandItemKey(next.itemKey);
+                            setStandQty(Math.min(standQty, next.qty));
+                            setStandPrice(next.baseBucks);
+                          }
+                        }}
+                        className="border border-[#9e6b36] rounded px-1.5 py-1 bg-white text-[11px]"
+                      >
+                        {allSellableEntries.map((e) => (
+                          <option key={e.itemKey} value={e.itemKey}>
+                            {e.name} (×{e.qty})
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10.5px] font-bold">Qty:</span>
+                        <input
+                          type="number"
+                          data-testid="stand-qty-input"
+                          min={1}
+                          max={activeStandEntry.qty}
+                          value={standQty}
+                          onChange={(e) =>
+                            setStandQty(
+                              Math.max(1, Math.min(activeStandEntry.qty, Number(e.target.value) || 1)),
+                            )
+                          }
+                          className="w-16 border border-[#9e6b36] rounded px-1.5 py-1 bg-white text-[11px]"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setStandPrice(bounds.min)}
+                          className="zone-chip pixel-font px-1.5 py-0.5 text-[9px]"
+                        >
+                          -50% ({bounds.min}B)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStandPrice(activeStandEntry.baseBucks)}
+                          className="zone-chip pixel-font px-1.5 py-0.5 text-[9px]"
+                        >
+                          Base ({activeStandEntry.baseBucks}B)
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="stand-price-max-btn"
+                          onClick={() => setStandPrice(bounds.max)}
+                          className="zone-chip pixel-font px-1.5 py-0.5 text-[9px]"
+                        >
+                          +50% ({bounds.max}B)
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-[10.5px] font-semibold text-[#5e3414]">
+                      Listing @ <b>{clampedPrice} B/ea</b> = <b>{clampedPrice * standQty} B</b> total • Est. sale time: ~{estSec}s
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {[0, 1, 2, 3].map((slot) => {
+                  const listing = profile.roadsideStand.find((s) => s.slotIndex === slot);
+                  if (!listing) {
+                    return (
+                      <div
+                        key={slot}
+                        data-testid={`stand-slot-${slot}`}
+                        className="rounded border-2 border-dashed border-[#b57a42] bg-[#f7ebd4] p-2.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="pixel-font text-[10px] font-bold text-[#6b4325]">
+                          Crate Slot #{slot + 1} (Empty)
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`stand-list-slot-${slot}`}
+                          disabled={busy || !activeStandEntry || !onListStandItem}
+                          onClick={() => {
+                            if (!activeStandEntry) return;
+                            const bounds = calculateStandPriceBounds(activeStandEntry.baseBucks);
+                            const safePrice = Math.max(bounds.min, Math.min(bounds.max, standPrice));
+                            onListStandItem?.(slot, activeStandEntry.itemKey, standQty, safePrice);
+                          }}
+                          className="zone-chip active pixel-font px-2.5 py-1 text-[9.5px] font-bold disabled:opacity-40"
+                        >
+                          + List Here
+                        </button>
+                      </div>
+                    );
+                  }
+                  const itemDef = ITEM_DEFS[listing.itemKey];
+                  const rem = Math.max(0, listing.remainingSeconds - standDeltaSec);
+                  const isSold = listing.status === 'sold' || rem <= 0;
+                  return (
+                    <div
+                      key={slot}
+                      data-testid={`stand-slot-${slot}`}
+                      className={`rounded border-2 p-2.5 flex flex-col justify-between gap-2 ${
+                        isSold
+                          ? 'border-[#4b8a2e] bg-[#e3f5d5]'
+                          : 'border-[#a86c32] bg-[#faebd0]'
+                      }`}
+                    >
+                      <div>
+                        <div className="pixel-font text-[10.5px] font-bold">
+                          Slot #{slot + 1}: {listing.quantity}× {itemDef?.name ?? listing.itemKey}
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#1f5e16]">
+                          Total: {listing.totalBucks} B ({listing.pricePerUnitBucks} B/ea)
+                        </div>
+                        <div className="text-[10px] text-[#5e3414]">
+                          {isSold ? '💰 NPC Buyer Paid!' : `⏳ Traveler arrives in ~${rem}s`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {isSold ? (
+                          <button
+                            type="button"
+                            data-testid={`stand-collect-${slot}`}
+                            disabled={busy}
+                            onClick={() => onCollectStandSlot?.(slot)}
+                            className="zone-chip active pixel-font px-2.5 py-1 text-[9.5px] font-bold flex-1"
+                          >
+                            💵 Collect {listing.totalBucks} B
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`stand-cancel-${slot}`}
+                            disabled={busy}
+                            onClick={() => onCancelStandSlot?.(slot)}
+                            className="zone-chip pixel-font px-2.5 py-1 text-[9.5px] font-bold text-[#7f1d1d]"
+                          >
+                            Cancel & Refund
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {tab === 'buy' &&
             crops.map((crop) => {
               const badge = CROP_BADGES[crop.id];

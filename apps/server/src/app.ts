@@ -405,6 +405,43 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return { profile: repo.getProfileSnapshot(id) };
   });
 
+  app.post('/api/profiles/:id/stand/list', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as {
+      slotIndex?: unknown;
+      itemKey?: unknown;
+      quantity?: unknown;
+      pricePerUnitBucks?: unknown;
+    };
+    if (typeof body.slotIndex !== 'number' || !Number.isInteger(body.slotIndex)) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', 'slotIndex must be an integer');
+    }
+    const itemKey = assertNonEmptyString(body.itemKey, 'itemKey', 64);
+    const quantity = assertPositiveInt(body.quantity, 'quantity', 99);
+    const price = assertPositiveInt(body.pricePerUnitBucks, 'pricePerUnitBucks', 100_000);
+    return {
+      profile: livingValleyRepo.listStandItem(id, body.slotIndex, itemKey, quantity, price),
+    };
+  });
+
+  app.post('/api/profiles/:id/stand/:slotIndex/collect', async (req) => {
+    const { id, slotIndex } = req.params as { id: string; slotIndex: string };
+    const parsedSlot = Number(slotIndex);
+    if (!Number.isInteger(parsedSlot)) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', 'slotIndex must be an integer');
+    }
+    return livingValleyRepo.collectStandSlot(id, parsedSlot);
+  });
+
+  app.post('/api/profiles/:id/stand/:slotIndex/cancel', async (req) => {
+    const { id, slotIndex } = req.params as { id: string; slotIndex: string };
+    const parsedSlot = Number(slotIndex);
+    if (!Number.isInteger(parsedSlot)) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', 'slotIndex must be an integer');
+    }
+    return { profile: livingValleyRepo.cancelStandSlot(id, parsedSlot) };
+  });
+
   app.post('/api/profiles/:id/rain-barrel/collect', async (req) => {
     const { id } = req.params as { id: string };
     return rainBarrelRepo.collect(id);

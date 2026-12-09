@@ -3,22 +3,31 @@ import {
   CROP_CONFIGS,
   DECOR_DEFS,
   FARM_ZONES,
+  ITEM_DEFS,
   MAX_VILLAGER_VISITORS,
+  ROADSIDE_MAX_SLOTS,
   VILLAGER_DEFS,
   VISITOR_DURATION_SECONDS,
   applyBeautyXpBonus,
   calculateFarmBeauty,
+  calculateShedCapacity,
+  calculateShedUsed,
+  calculateStandPriceBounds,
+  calculateStandSaleSeconds,
   footprintsOverlap,
   isDecorKind,
   isPlacementInsideZone,
   levelForXp,
   type BuyDecorResponse,
+  type CollectStandResponse,
   type CropId,
   type DecorKind,
   type FulfillVisitorResponse,
   type GridRotation,
   type PlacementKind,
   type PlacementRecord,
+  type ProfileSnapshot,
+  type RoadsideListingSnapshot,
   type VillagerVisitorSnapshot,
   type ZoneId,
 } from '@valleyyield/shared';
@@ -147,6 +156,46 @@ export function syncAndLoadVisitors(
       arrivedAtMs: Number(r.arrived_at_ms),
       expiresAtMs,
       remainingSeconds: Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000)),
+    };
+  });
+}
+
+export function loadRoadsideStandSnapshot(
+  db: DatabaseSync,
+  profileId: string,
+  nowMs: number,
+): RoadsideListingSnapshot[] {
+  const rows = db
+    .prepare(
+      `SELECT slot_index, item_key, quantity, price_per_unit_bucks, listed_at_ms, sells_at_ms
+       FROM roadside_listings
+       WHERE profile_id = ?
+       ORDER BY slot_index ASC`,
+    )
+    .all(profileId) as Array<{
+    slot_index: number;
+    item_key: string;
+    quantity: number;
+    price_per_unit_bucks: number;
+    listed_at_ms: number;
+    sells_at_ms: number;
+  }>;
+
+  return rows.map((r) => {
+    const qty = Number(r.quantity);
+    const price = Number(r.price_per_unit_bucks);
+    const sellsAtMs = Number(r.sells_at_ms);
+    const sold = nowMs >= sellsAtMs;
+    return {
+      slotIndex: Number(r.slot_index),
+      itemKey: String(r.item_key),
+      quantity: qty,
+      pricePerUnitBucks: price,
+      totalBucks: qty * price,
+      listedAtMs: Number(r.listed_at_ms),
+      sellsAtMs,
+      status: sold ? 'sold' : 'listed',
+      remainingSeconds: sold ? 0 : Math.max(1, Math.ceil((sellsAtMs - nowMs) / 1000)),
     };
   });
 }
@@ -473,5 +522,229 @@ export class LivingValleyRepository {
         )
         .run(this.runtime.randomUUID(), profileId, JSON.stringify({ visitorId }), nowMs);
     });
+  }
+
+  listStandItem(
+    profileId: string,
+    slotIndex: number,
+    itemKey: string,
+    quantity: number,
+    pricePerUnitBucks: number,
+    nowMs = this.runtime.now(),
+  ): ProfileSnapshot {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= ROADSIDE_MAX_SLOTS) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', `Slot must be 0..${ROADSIDE_MAX_SLOTS - 1}`);
+    }
+    const def = ITEM_DEFS[itemKey];
+    if (!def || !def.sellable || def.sellBucksPerUnit <= 0) {
+      throw new DomainError(400, 'INVALID_ITEM', `Item cannot be listed on Roadside Stand: ${itemKey}`);
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+      throw new DomainError(400, 'INVALID_QUANTITY', 'Quantity must be between 1 and 99');
+    }
+    const bounds = calculateStandPriceBounds(def.sellBucksPerUnit);
+    if (
+      !Number.isInteger(pricePerUnitBucks) ||
+      pricePerUnitBucks < bounds.min ||
+      pricePerUnitBucks > bounds.max
+    ) {
+      throw new DomainError(
+        400,
+        'INVALID_PRICE',
+        `Price must be ${bounds.min}–${bounds.max} Farm Bucks for ${def.name}`,
+      );
+    }
+
+    runImmediateTransaction(this.db, () => {
+      const p = this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
+      if (!p) throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+
+      const existingSlot = this.db
+        .prepare('SELECT slot_index FROM roadside_listings WHERE profile_id = ? AND slot_index = ?')
+        .get(profileId, slotIndex);
+      if (existingSlot) {
+        throw new DomainError(409, 'STAND_SLOT_OCCUPIED', `Stand slot #${slotIndex + 1} is already occupied`);
+      }
+
+      const invRow = this.db
+        .prepare('SELECT quantity FROM inventory_items WHERE profile_id = ? AND item_key = ?')
+        .get(profileId, itemKey) as { quantity: number } | undefined;
+      const owned = Number(invRow?.quantity ?? 0);
+      if (owned < quantity) {
+        throw new DomainError(400, 'INSUFFICIENT_CROPS', `Need ${quantity} ${def.name} (have ${owned})`);
+      }
+
+      this.db
+        .prepare('UPDATE inventory_items SET quantity = quantity - ? WHERE profile_id = ? AND item_key = ?')
+        .run(quantity, profileId, itemKey);
+      this.db
+        .prepare('DELETE FROM inventory_items WHERE profile_id = ? AND item_key = ? AND quantity <= 0')
+        .run(profileId, itemKey);
+
+      const saleSec = calculateStandSaleSeconds(pricePerUnitBucks, def.sellBucksPerUnit);
+      const sellsAtMs = nowMs + saleSec * 1000;
+
+      this.db
+        .prepare(
+          `INSERT INTO roadside_listings (
+            profile_id, slot_index, item_key, quantity, price_per_unit_bucks, listed_at_ms, sells_at_ms
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(profileId, slotIndex, itemKey, quantity, pricePerUnitBucks, nowMs, sellsAtMs);
+
+      this.db
+        .prepare(
+          `INSERT INTO ledger_events (
+            id, profile_id, event_type, water_delta, bucks_delta, gold_delta, wood_delta, metadata_json, created_at_ms
+          ) VALUES (?, ?, 'stand_list', 0, 0, 0, 0, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          JSON.stringify({ slotIndex, itemKey, quantity, pricePerUnitBucks, saleSec }),
+          nowMs,
+        );
+    });
+
+    return this.farmRepo.getProfileSnapshot(profileId, nowMs);
+  }
+
+  collectStandSlot(
+    profileId: string,
+    slotIndex: number,
+    nowMs = this.runtime.now(),
+  ): CollectStandResponse {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= ROADSIDE_MAX_SLOTS) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', `Slot must be 0..${ROADSIDE_MAX_SLOTS - 1}`);
+    }
+    let bucksGained = 0;
+    let itemKey = '';
+    let quantity = 0;
+
+    runImmediateTransaction(this.db, () => {
+      const p = this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
+      if (!p) throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+
+      const row = this.db
+        .prepare(
+          `SELECT item_key, quantity, price_per_unit_bucks, sells_at_ms
+           FROM roadside_listings WHERE profile_id = ? AND slot_index = ?`,
+        )
+        .get(profileId, slotIndex) as
+        | {
+            item_key: string;
+            quantity: number;
+            price_per_unit_bucks: number;
+            sells_at_ms: number;
+          }
+        | undefined;
+      if (!row) {
+        throw new DomainError(404, 'STAND_SLOT_EMPTY', 'Nothing listed in that Roadside Stand slot');
+      }
+      if (nowMs < Number(row.sells_at_ms)) {
+        const rem = Math.max(1, Math.ceil((Number(row.sells_at_ms) - nowMs) / 1000));
+        throw new DomainError(409, 'STAND_NOT_SOLD', `Still waiting for a traveler (${rem}s left)`);
+      }
+
+      itemKey = String(row.item_key);
+      quantity = Number(row.quantity);
+      bucksGained = quantity * Number(row.price_per_unit_bucks);
+
+      this.db
+        .prepare('DELETE FROM roadside_listings WHERE profile_id = ? AND slot_index = ?')
+        .run(profileId, slotIndex);
+      this.db
+        .prepare('UPDATE profiles SET farm_bucks = farm_bucks + ?, updated_at_ms = ? WHERE id = ?')
+        .run(bucksGained, nowMs, profileId);
+
+      this.db
+        .prepare(
+          `INSERT INTO ledger_events (
+            id, profile_id, event_type, water_delta, bucks_delta, gold_delta, wood_delta, metadata_json, created_at_ms
+          ) VALUES (?, ?, 'stand_collect', 0, ?, 0, 0, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          bucksGained,
+          JSON.stringify({ slotIndex, itemKey, quantity }),
+          nowMs,
+        );
+    });
+
+    return {
+      profile: this.farmRepo.getProfileSnapshot(profileId, nowMs),
+      bucksGained,
+      itemKey,
+      quantity,
+    };
+  }
+
+  cancelStandSlot(
+    profileId: string,
+    slotIndex: number,
+    nowMs = this.runtime.now(),
+  ): ProfileSnapshot {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= ROADSIDE_MAX_SLOTS) {
+      throw new DomainError(400, 'INVALID_STAND_SLOT', `Slot must be 0..${ROADSIDE_MAX_SLOTS - 1}`);
+    }
+
+    runImmediateTransaction(this.db, () => {
+      const p = this.db
+        .prepare('SELECT id, wood, shed_tier, barn_repaired FROM profiles WHERE id = ?')
+        .get(profileId) as
+        | { id: string; wood: number; shed_tier: number; barn_repaired: number }
+        | undefined;
+      if (!p) throw new DomainError(404, 'PROFILE_NOT_FOUND', 'Profile not found');
+
+      const row = this.db
+        .prepare(
+          `SELECT item_key, quantity FROM roadside_listings WHERE profile_id = ? AND slot_index = ?`,
+        )
+        .get(profileId, slotIndex) as { item_key: string; quantity: number } | undefined;
+      if (!row) {
+        throw new DomainError(404, 'STAND_SLOT_EMPTY', 'Nothing listed in that Roadside Stand slot');
+      }
+
+      const itemKey = String(row.item_key);
+      const qty = Number(row.quantity);
+      const slotsPer = ITEM_DEFS[itemKey]?.shedSlotsPerUnit ?? 1;
+      const invRows = this.db
+        .prepare('SELECT item_key, quantity FROM inventory_items WHERE profile_id = ?')
+        .all(profileId) as Array<{ item_key: string; quantity: number }>;
+      const invMap: Record<string, number> = {};
+      for (const r of invRows) invMap[String(r.item_key)] = Number(r.quantity);
+
+      const used = calculateShedUsed(Number(p.wood), invMap);
+      const cap = calculateShedCapacity(Number(p.shed_tier), Boolean(p.barn_repaired));
+      if (used + qty * slotsPer > cap) {
+        throw new DomainError(409, 'SHED_FULL', `Shed full (${used}/${cap}) — cannot return items`);
+      }
+
+      this.db
+        .prepare('DELETE FROM roadside_listings WHERE profile_id = ? AND slot_index = ?')
+        .run(profileId, slotIndex);
+      this.db
+        .prepare(
+          `INSERT INTO inventory_items (profile_id, item_key, quantity) VALUES (?, ?, ?)
+           ON CONFLICT(profile_id, item_key) DO UPDATE SET quantity = inventory_items.quantity + excluded.quantity`,
+        )
+        .run(profileId, itemKey, qty);
+
+      this.db
+        .prepare(
+          `INSERT INTO ledger_events (
+            id, profile_id, event_type, water_delta, bucks_delta, gold_delta, wood_delta, metadata_json, created_at_ms
+          ) VALUES (?, ?, 'stand_cancel', 0, 0, 0, 0, ?, ?)`,
+        )
+        .run(
+          this.runtime.randomUUID(),
+          profileId,
+          JSON.stringify({ slotIndex, itemKey, quantity: qty }),
+          nowMs,
+        );
+    });
+
+    return this.farmRepo.getProfileSnapshot(profileId, nowMs);
   }
 }

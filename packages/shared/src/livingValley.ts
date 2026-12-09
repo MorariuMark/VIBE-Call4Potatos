@@ -169,3 +169,25 @@ export const VILLAGER_DEFS: readonly VillagerDef[] = [
     greeting: 'Long day at the timber bench! Trading hearty coin for fresh produce.',
   },
 ] as const;
+
+export const ROADSIDE_MAX_SLOTS = 4;
+
+export function calculateStandPriceBounds(baseBucks: number): { min: number; max: number } {
+  const safeBase = Math.max(1, Math.round(baseBucks));
+  return {
+    min: Math.max(1, Math.floor(safeBase * 0.5)),
+    max: Math.max(1, Math.ceil(safeBase * 1.5)),
+  };
+}
+
+/**
+ * Deterministic NPC buyer timer: -50% price sells in 90s, base in 180s, +50% in 360s.
+ */
+export function calculateStandSaleSeconds(pricePerUnit: number, baseBucks: number): number {
+  const safeBase = Math.max(1, baseBucks);
+  const ratio = Math.max(0.5, Math.min(1.5, pricePerUnit / safeBase));
+  if (ratio <= 1.0) {
+    return Math.round(90 + ((ratio - 0.5) / 0.5) * 90);
+  }
+  return Math.round(180 + ((ratio - 1.0) / 0.5) * 180);
+}

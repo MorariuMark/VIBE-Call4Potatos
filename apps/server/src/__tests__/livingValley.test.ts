@@ -141,4 +141,80 @@ describe('Living Valley S6.1 Decor, Farm Beauty XP & Scarecrows', () => {
       await app.close();
     }
   });
+
+  it('lists items on 4-slot Roadside Stand, rejects >+-50% price, supports cancel refund & deterministic sale collect (S6.3)', async () => {
+    const app = await buildServer({ dbPath: ':memory:', devToolsEnabled: true });
+    try {
+      const created = (await app.inject({
+        method: 'POST',
+        url: '/api/profiles',
+        payload: { name: 'StandMerchant' },
+      })).json() as { profile: { id: string } };
+      const pid = created.profile.id;
+
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { crops: { wheat: 10 }, farmBucks: 100 },
+      });
+
+      // Out-of-bounds price must return 400 (Wheat base 4 B -> allowed 2..6 B)
+      const badPrice = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/list`,
+        payload: { slotIndex: 0, itemKey: 'crop:wheat', quantity: 2, pricePerUnitBucks: 7 },
+      });
+      expect(badPrice.statusCode).toBe(400);
+
+      // List 4 wheat @ 6 B (+50%) in slot 0
+      const listRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/list`,
+        payload: { slotIndex: 0, itemKey: 'crop:wheat', quantity: 4, pricePerUnitBucks: 6 },
+      });
+      expect(listRes.statusCode).toBe(200);
+
+      // List 2 wheat @ 4 B in slot 1, then cancel and verify inventory refunded
+      await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/list`,
+        payload: { slotIndex: 1, itemKey: 'crop:wheat', quantity: 2, pricePerUnitBucks: 4 },
+      });
+      const cancelRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/1/cancel`,
+      });
+      expect(cancelRes.statusCode).toBe(200);
+      expect((cancelRes.json() as { profile: { inventory: Record<string, number> } }).profile.inventory['crop:wheat']).toBe(6);
+
+      // Collect before sold returns 409
+      const earlyCollect = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/0/collect`,
+      });
+      expect(earlyCollect.statusCode).toBe(409);
+
+      // Fast-forward 380s -> sold -> collect 24 B with 0 Gold minted
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/dev/profiles/${pid}`,
+        payload: { fastForwardSeconds: 380 },
+      });
+      const colRes = await app.inject({
+        method: 'POST',
+        url: `/api/profiles/${pid}/stand/0/collect`,
+      });
+      expect(colRes.statusCode).toBe(200);
+      const colJson = colRes.json() as {
+        bucksGained: number;
+        profile: { farmBucks: number; goldMintedTotal: number; roadsideStand: unknown[] };
+      };
+      expect(colJson.bucksGained).toBe(24);
+      expect(colJson.profile.farmBucks).toBe(124);
+      expect(colJson.profile.goldMintedTotal).toBe(0);
+      expect(colJson.profile.roadsideStand).toHaveLength(0);
+    } finally {
+      await app.close();
+    }
+  });
 });

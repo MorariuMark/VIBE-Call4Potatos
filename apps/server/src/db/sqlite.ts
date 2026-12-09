@@ -225,6 +225,18 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_villager_visitors_profile
       ON villager_visitors(profile_id, status, expires_at_ms);
 
+    CREATE TABLE IF NOT EXISTS roadside_listings (
+      profile_id TEXT NOT NULL,
+      slot_index INTEGER NOT NULL,
+      item_key TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      price_per_unit_bucks INTEGER NOT NULL,
+      listed_at_ms INTEGER NOT NULL,
+      sells_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, slot_index),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

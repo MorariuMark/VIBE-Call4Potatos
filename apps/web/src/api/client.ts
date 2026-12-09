@@ -6,6 +6,7 @@ import type {
   BuildingKind,
   BuyDecorResponse,
   Claim2xVideoResponse,
+  CollectStandResponse,
   CompleteMinigameResponse,
   CropId,
   DecorKind,
@@ -311,6 +312,25 @@ export const apiClient = {
     }),
   dismissVisitor: (id: string, visitorId: string) =>
     request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/visitors/${visitorId}/dismiss`, {
+      method: 'POST',
+    }),
+  listStandItem: (
+    id: string,
+    slotIndex: number,
+    itemKey: string,
+    quantity: number,
+    pricePerUnitBucks: number,
+  ) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/stand/list`, {
+      method: 'POST',
+      body: JSON.stringify({ slotIndex, itemKey, quantity, pricePerUnitBucks }),
+    }),
+  collectStandSlot: (id: string, slotIndex: number) =>
+    request<CollectStandResponse>(`/api/profiles/${id}/stand/${slotIndex}/collect`, {
+      method: 'POST',
+    }),
+  cancelStandSlot: (id: string, slotIndex: number) =>
+    request<{ profile: ProfileSnapshot }>(`/api/profiles/${id}/stand/${slotIndex}/cancel`, {
       method: 'POST',
     }),
   devPatchProfile: (id: string, patch: DevPatchProfileRequest) =>
