@@ -1,11 +1,11 @@
 # Project Progress Log
 
-## Next Task: S9.7
+## Next Task: COMPLETE
 
 ## Current Status
-- **Active Phase:** Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
+- **Active Phase:** v1.0.0 Shipped
 - **Plan Reference:** `GAMEPLAY_PLAN.md` (Implementation Plan v2)
-- **Last Verified Commit:** `sprint-8-complete`
+- **Last Verified Commit:** `v1.0.0`
 
 ## Existing Implemented Features (Post-Phase-0 Audit)
 - **Phase 0 Foundation (100%):** Local git baseline, SQLite `WAL` + `BEGIN IMMEDIATE`, server-authoritative minigame round tokens (`start`/`complete`, `15/day` UTC cap, `45s` cooldown, score clamps, disabled stub loaders), strict HTTP 400 validation (`validation.ts`), injectable `ServerRuntime` clock/RNG (`runtime.ts`, zero `Math.random` in server), Playwright E2E harness + zero-console-error guard.
@@ -105,7 +105,7 @@
 - [x] S9.4 Accessibility (keyboard shortcuts, colorblind icons, reduced motion, ARIA)
 - [x] S9.5 Lv 1→10 Golden-Path regression E2E
 - [x] S9.6 *(Stretch)* Dock Fishing minigame + 7-day Seasonal Event framework
-- [ ] S9.7 Final Docs & `v1.0.0` local tag
+- [x] S9.7 Final Docs & `v1.0.0` local tag
 
 ## Blocked
 - None yet

@@ -161,3 +161,8 @@ A browser-based 3D stylized Play-to-Earn farming game (*Hay Day* meets GPT monet
 - **M5:** GPT-safe Offerwall/Survey provider adapters & local mock simulators (Torox, Lootably, TimeWall, CPX Research, BitLabs), Water-only S2S postback credits (`~220 W/$1.00`) with HMAC + `transaction_id` idempotency, 14-day `pending_gold` ledger tracking for `>$0.50` offerwall Water, VPN/rate-limit middleware, and full deterministic solvency unit test suite.
 - **M6:** Cashout UI & atomic withdrawal ledger (`$1` crypto / `$5` PayPal-GC), guest-to-account binding, Admin Withdrawal Review Queue, 24h Global Circuit Breaker, and PostgreSQL migration/deployment configuration.
 - **M7 (Post-Core Retention & Lite RNG):** Harvest Wheel (4h free + 3 ad spins/day, EV `<=60%`), Mystery Seed/Animal Crates (Farm Bucks only, visible drop table & 15-crate pity counter), and Diegetic 3D World Events (Passing Rain Cloud, Traveling Merchant).
+
+---
+
+## 9. v1.0.0 Shipped Implementation Status
+All Phase 0 and Sprints 1–9 milestones from `GAMEPLAY_PLAN.md` (`S1.1`–`S9.7`) are implemented locally using stubbed GPT partner adapters (`StubAdProvider`, local offerwall HMAC simulators, and manual dev-gated payout review queue), verified with shared/server/web Vitest suites and Playwright E2E regression tests (`smoke`, `sprint1`–`sprint9`).
