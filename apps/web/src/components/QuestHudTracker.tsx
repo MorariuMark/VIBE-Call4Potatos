@@ -38,7 +38,7 @@ export function QuestHudTracker({
   return (
     <div
       data-testid="quest-hud-tracker"
-      className="pointer-events-auto hidden sm:flex absolute bottom-3 right-3 z-20 flex-col items-end gap-1"
+      className="pointer-events-auto hidden sm:flex absolute bottom-[68px] lg:bottom-3 right-3 z-20 flex-col items-end gap-1"
     >
       <div className="flex items-center gap-1">
         <button

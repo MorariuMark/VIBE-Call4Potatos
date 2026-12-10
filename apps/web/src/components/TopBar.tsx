@@ -156,7 +156,7 @@ export function TopBar({
   return (
     <div
       data-testid="hud-topbar"
-      className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-1.5 max-w-[calc(100vw-20px)]"
+      className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-1.5 max-w-[calc(100%-20px)] sm:max-w-[calc(100%-216px)]"
     >
       <div className="wood-panel p-1.5 flex items-center gap-2">
         <div
