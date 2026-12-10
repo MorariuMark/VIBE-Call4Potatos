@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S9.2
+## Next Task: S9.3
 
 ## Current Status
 - **Active Phase:** Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
@@ -100,7 +100,7 @@
 
 ### Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
 - [x] S9.1 Title screen & onboarding flow
-- [ ] S9.2 Responsive mobile UX pass (`390x844`, `768x1024`, `1440x900`)
+- [x] S9.2 Responsive mobile UX pass (`390x844`, `768x1024`, `1440x900`)
 - [ ] S9.3 Performance & WebGL memory-leak pass (`>= 55 FPS`)
 - [ ] S9.4 Accessibility (keyboard shortcuts, colorblind icons, reduced motion, ARIA)
 - [ ] S9.5 Lv 1→10 Golden-Path regression E2E

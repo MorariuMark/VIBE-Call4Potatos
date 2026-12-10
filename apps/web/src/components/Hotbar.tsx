@@ -224,7 +224,7 @@ export function Hotbar({ activeTool, level, inventory, onSelectTool, onOpenShed 
   return (
     <div
       data-testid="hud-hotbar"
-      className="pointer-events-auto absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 wood-panel p-1 sm:p-1.5 flex items-center gap-1 max-w-[calc(100%-16px)] overflow-x-auto"
+      className="pointer-events-auto absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 wood-panel p-1 sm:p-1.5 flex items-center gap-1.5 max-w-[calc(100%-12px)] overflow-x-auto"
     >
       {slots.map((slot) => (
         <button
