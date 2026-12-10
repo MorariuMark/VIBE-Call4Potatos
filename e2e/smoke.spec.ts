@@ -85,6 +85,10 @@ test.describe('Phase 0 Smoke & Bug Sweep', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.getByTestId('hud-topbar')).toBeVisible({ timeout: 20_000 });
+    const titlePlayBtn = page.getByTestId('title-play-btn');
+    if (await titlePlayBtn.isVisible().catch(() => false)) {
+      await titlePlayBtn.click();
+    }
 
     const listRes = await request.get('http://127.0.0.1:3011/api/profiles');
     const { profiles } = (await listRes.json()) as { profiles: Array<{ id: string }> };

@@ -24,6 +24,7 @@ interface TopBarProps {
   onOpenBoatDock: () => void;
   onOpenVisitors: () => void;
   onOpenVault: () => void;
+  onOpenTitleMenu: () => void;
   onOpenAutoFarm: () => void;
   onOpenWoodpile: () => void;
   onOpenDevModal: () => void;
@@ -84,6 +85,7 @@ export function TopBar({
   onOpenVisitors,
   onOpenAutoFarm,
   onOpenVault,
+  onOpenTitleMenu,
   onOpenWoodpile,
   onOpenDevModal,
   onToggleEditMode,
@@ -391,6 +393,15 @@ export function TopBar({
             🛠 Dev
           </button>
         )}
+        <button
+          type="button"
+          data-testid="open-title-menu-btn"
+          aria-label="Open Main Menu"
+          onClick={onOpenTitleMenu}
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
+        >
+          ☰ Menu
+        </button>
       </div>
 
       {(readyPlotCount > 0 || dryPlotCount > 0) && (

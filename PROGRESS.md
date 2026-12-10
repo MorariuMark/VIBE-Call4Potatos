@@ -1,6 +1,6 @@
 # Project Progress Log
 
-## Next Task: S9.1
+## Next Task: S9.2
 
 ## Current Status
 - **Active Phase:** Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
@@ -99,7 +99,7 @@
 - [x] S8.4 Sprint 8 Bug Bash + full solvency sim (`sprint-8-complete`)
 
 ### Sprint 9 — Polish, Performance, Stretch & v1.0 Ship
-- [ ] S9.1 Title screen & onboarding flow
+- [x] S9.1 Title screen & onboarding flow
 - [ ] S9.2 Responsive mobile UX pass (`390x844`, `768x1024`, `1440x900`)
 - [ ] S9.3 Performance & WebGL memory-leak pass (`>= 55 FPS`)
 - [ ] S9.4 Accessibility (keyboard shortcuts, colorblind icons, reduced motion, ARIA)

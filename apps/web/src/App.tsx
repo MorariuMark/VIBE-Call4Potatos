@@ -66,6 +66,7 @@ import { TutorialOverlay } from './components/TutorialOverlay.js';
 import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { VillagersModal } from './components/VillagersModal.js';
 import { VaultModal } from './components/VaultModal.js';
+import { TitleScreenModal } from './components/TitleScreenModal.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
 import { WorldEventBanner } from './components/WorldEventBanner.js';
@@ -114,6 +115,9 @@ export function App() {
   const [boatDockOpen, setBoatDockOpen] = useState(false);
   const [visitorsModalOpen, setVisitorsModalOpen] = useState(false);
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [titleScreenOpen, setTitleScreenOpen] = useState<boolean>(
+    () => localStorage.getItem(PROFILE_STORAGE_KEY) === null,
+  );
   const [productionTab, setProductionTab] = useState<ProductionHubTab | null>(null);
   const [animalBarnOpen, setAnimalBarnOpen] = useState(false);
   const [selectedSprinklerId, setSelectedSprinklerId] = useState<string | null>(null);
@@ -1805,6 +1809,7 @@ export function App() {
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenVisitors={() => setVisitorsModalOpen(true)}
                 onOpenVault={() => setVaultModalOpen(true)}
+                onOpenTitleMenu={() => setTitleScreenOpen(true)}
                 onOpenAutoFarm={() => {
                   setSelectedPlotId(null);
                   setWellModalOpen(false);
@@ -2691,7 +2696,7 @@ export function App() {
             />
           )}
 
-          {profile && profile.offlineSummary && !editMode && !wellModalOpen && !devModalOpen && (
+          {profile && profile.offlineSummary && !titleScreenOpen && !editMode && !wellModalOpen && !devModalOpen && (
             <OfflineSummaryModal
               summary={profile.offlineSummary}
               busy={busy}
@@ -2700,6 +2705,30 @@ export function App() {
                   const res = await apiClient.ackOfflineSummary(profile.id);
                   applySnapshot(res.profile);
                   audioRef.current?.playUiClick();
+                });
+              }}
+            />
+          )}
+
+          {profile && titleScreenOpen && (
+            <TitleScreenModal
+              profile={profile}
+              profiles={profiles}
+              busy={busy}
+              onPlay={() => setTitleScreenOpen(false)}
+              onSwitchProfile={(id) => {
+                void runAction(async () => {
+                  await refreshProfile(id);
+                  showToast('Switched active farm profile');
+                });
+              }}
+              onCreateProfile={(name) => {
+                void runAction(async () => {
+                  const res = await apiClient.createProfile(name);
+                  const listRes = await apiClient.listProfiles();
+                  setProfiles(listRes.profiles);
+                  applySnapshot(res.profile);
+                  showToast(`Created farm "${res.profile.name}"!`);
                 });
               }}
             />
