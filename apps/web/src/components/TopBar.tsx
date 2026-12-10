@@ -23,6 +23,7 @@ interface TopBarProps {
   onOpenOrderBoard: () => void;
   onOpenBoatDock: () => void;
   onOpenVisitors: () => void;
+  onOpenFishing: () => void;
   onOpenVault: () => void;
   onOpenTitleMenu: () => void;
   onOpenAutoFarm: () => void;
@@ -83,6 +84,7 @@ export function TopBar({
   onOpenOrderBoard,
   onOpenBoatDock,
   onOpenVisitors,
+  onOpenFishing,
   onOpenAutoFarm,
   onOpenVault,
   onOpenTitleMenu,
@@ -362,6 +364,15 @@ export function TopBar({
           className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
         >
           ⛵ Boat
+        </button>
+        <button
+          type="button"
+          data-testid="open-fishing-btn"
+          onClick={onOpenFishing}
+          title="River Dock Fishing Minigame"
+          className="zone-chip pixel-font px-1.5 sm:px-2 py-1 font-bold shadow"
+        >
+          🎣 Fish
         </button>
         <button
           type="button"

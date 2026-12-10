@@ -3,6 +3,7 @@ import {
   FARM_SIGN_MAX_LENGTH,
   MAX_GOLD_PER_WATER,
   getCropAverageMetrics,
+  type ClaimSeasonalTierResponse,
   type CrateRarity,
   type CropId,
   type HarvestWheelSpinMode,
@@ -26,9 +27,18 @@ interface HomesteadHubModalProps {
   onSpinWheel: (mode: HarvestWheelSpinMode, adToken?: string) => Promise<SpinWheelResponse | null>;
   onOpenMysteryCrate: () => Promise<OpenCrateResponse | null>;
   onUpdateCosmetics: (body: UpdateCosmeticsRequest) => Promise<void>;
+  onClaimSeasonalTier: (tierIndex: number) => Promise<ClaimSeasonalTierResponse | null>;
 }
 
-type HubTab = 'daily' | 'wheel' | 'crates' | 'wardrobe' | 'achievements' | 'almanac' | 'stats';
+type HubTab =
+  | 'daily'
+  | 'wheel'
+  | 'crates'
+  | 'wardrobe'
+  | 'season'
+  | 'achievements'
+  | 'almanac'
+  | 'stats';
 
 const RARITY_BADGE: Record<CrateRarity, string> = {
   common: 'bg-[#e7e5e4] text-[#44403c] border-[#a8a29e]',
@@ -57,6 +67,7 @@ export function HomesteadHubModal({
   onSpinWheel,
   onOpenMysteryCrate,
   onUpdateCosmetics,
+  onClaimSeasonalTier,
 }: HomesteadHubModalProps) {
   const [tab, setTab] = useState<HubTab>('daily');
   const [achFilter, setAchFilter] = useState<AchFilter>('all');
@@ -179,6 +190,16 @@ export function HomesteadHubModal({
             }`}
           >
             🧢 Wardrobe
+          </button>
+          <button
+            type="button"
+            data-testid="homestead-tab-season"
+            onClick={() => setTab('season')}
+            className={`zone-chip pixel-font py-1.5 px-2 text-[9.5px] font-bold ${
+              tab === 'season' ? 'active' : ''
+            }`}
+          >
+            🎪 Season ({profile.seasonalEvent.points}★)
           </button>
           <button
             type="button"
@@ -776,6 +797,64 @@ export function HomesteadHubModal({
                     );
                   })}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'season' && (
+            <div data-testid="homestead-season-panel" className="flex flex-col gap-3">
+              <div className="bg-[#f7e7cb] border border-[#b9834c] rounded p-3 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="pixel-font text-[11px] font-bold text-[#4a2610]">
+                    🎪 {profile.seasonalEvent.title.toUpperCase()}
+                  </div>
+                  <span className="pixel-font text-[9.5px] px-2 py-0.5 rounded bg-[#fff4da] border border-[#c99b66] font-bold">
+                    {profile.seasonalEvent.points} ★ PTS
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#6b3a1b]">{profile.seasonalEvent.subtitle}</div>
+                <div className="text-[10.5px] text-[#5d2f14] font-semibold">
+                  Week Reset in ~{Math.max(1, Math.floor(profile.seasonalEvent.remainingSeconds / 3600))}h • Rewards Farm Bucks, Seeds &amp; Unbacked Free Water
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {profile.seasonalEvent.tiers.map((tier) => {
+                  const canClaim = !tier.claimed && profile.seasonalEvent.points >= tier.requiredPoints;
+                  return (
+                    <div
+                      key={tier.tierIndex}
+                      className="bg-[#fff7e8] border border-[#d6b180] rounded p-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px]"
+                    >
+                      <div>
+                        <div className="pixel-font text-[10px] font-bold text-[#4a2610]">
+                          {tier.label} ({tier.requiredPoints} ★)
+                        </div>
+                        <div className="text-[#6b3a1b]">
+                          +{tier.rewardBucks} B • +{tier.rewardFreeWater.toFixed(2)} Free W • +{tier.rewardSeedQty}{' '}
+                          {CROP_CONFIGS[tier.rewardSeedCropId].name} Seeds
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`claim-season-tier-${tier.tierIndex}`}
+                        disabled={busy || !canClaim}
+                        onClick={() => {
+                          void onClaimSeasonalTier(tier.tierIndex);
+                        }}
+                        className={`pixel-font px-3 py-1.5 rounded text-[9.5px] font-bold border ${
+                          tier.claimed
+                            ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
+                            : canClaim
+                              ? 'bg-[#2a7b4f] hover:bg-[#359460] border-[#184d31] text-white'
+                              : 'bg-[#e7d8c3] border-[#bda382] text-[#785e42] cursor-not-allowed'
+                        }`}
+                      >
+                        {tier.claimed ? '✓ Claimed' : canClaim ? 'Claim Reward' : `Need ${tier.requiredPoints}★`}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

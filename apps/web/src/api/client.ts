@@ -12,8 +12,10 @@ import type {
   BuildingKind,
   BuyDecorResponse,
   BuyMerchantOfferResponse,
+  CastFishingResponse,
   CircuitBreakerSnapshot,
   Claim2xVideoResponse,
+  ClaimSeasonalTierResponse,
   ClaimWorldEventResponse,
   CollectStandResponse,
   CompleteMinigameResponse,
@@ -420,5 +422,15 @@ export const apiClient = {
     request<AdminReviewWithdrawalResponse>(`/api/dev/withdrawals/${withdrawalId}/review`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  castFishingLine: (id: string, timingScore: number) =>
+    request<CastFishingResponse>(`/api/profiles/${id}/fishing/cast`, {
+      method: 'POST',
+      body: JSON.stringify({ timingScore }),
+    }),
+  claimSeasonalTier: (id: string, tierIndex: number) =>
+    request<ClaimSeasonalTierResponse>(`/api/profiles/${id}/seasonal/claim`, {
+      method: 'POST',
+      body: JSON.stringify({ tierIndex }),
     }),
 };

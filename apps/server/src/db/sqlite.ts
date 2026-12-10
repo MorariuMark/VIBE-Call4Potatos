@@ -356,6 +356,31 @@ export function migrateSqliteSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_withdrawals_status
       ON withdrawals(status, created_at_ms);
 
+    CREATE TABLE IF NOT EXISTS fishing_catches (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL,
+      catch_id TEXT NOT NULL,
+      timing_score INTEGER NOT NULL,
+      reward_bucks INTEGER NOT NULL,
+      reward_xp INTEGER NOT NULL,
+      reward_wood INTEGER NOT NULL,
+      caught_at_ms INTEGER NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_fishing_catches_profile
+      ON fishing_catches(profile_id, caught_at_ms);
+
+    CREATE TABLE IF NOT EXISTS seasonal_event_progress (
+      profile_id TEXT NOT NULL,
+      week_key TEXT NOT NULL,
+      points INTEGER NOT NULL DEFAULT 0,
+      claimed_tiers_json TEXT NOT NULL DEFAULT '[]',
+      updated_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, week_key),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS quest_progress (
       profile_id TEXT NOT NULL,
       quest_id TEXT NOT NULL,

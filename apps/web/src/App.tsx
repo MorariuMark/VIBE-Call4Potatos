@@ -67,6 +67,7 @@ import { ValleyMapPanel } from './components/ValleyMapPanel.js';
 import { VillagersModal } from './components/VillagersModal.js';
 import { VaultModal } from './components/VaultModal.js';
 import { TitleScreenModal } from './components/TitleScreenModal.js';
+import { FishingModal } from './components/FishingModal.js';
 import { WellMinigameModal } from './components/WellMinigameModal.js';
 import { WoodpileModal } from './components/WoodpileModal.js';
 import { WorldEventBanner } from './components/WorldEventBanner.js';
@@ -115,6 +116,7 @@ export function App() {
   const [boatDockOpen, setBoatDockOpen] = useState(false);
   const [visitorsModalOpen, setVisitorsModalOpen] = useState(false);
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [fishingModalOpen, setFishingModalOpen] = useState(false);
   const [titleScreenOpen, setTitleScreenOpen] = useState<boolean>(
     () => localStorage.getItem(PROFILE_STORAGE_KEY) === null,
   );
@@ -1147,6 +1149,10 @@ export function App() {
           setVaultModalOpen(false);
           return;
         }
+        if (fishingModalOpen) {
+          setFishingModalOpen(false);
+          return;
+        }
         if (visitorsModalOpen) {
           setVisitorsModalOpen(false);
           return;
@@ -1212,6 +1218,7 @@ export function App() {
       const anyModalOpen =
         titleScreenOpen ||
         vaultModalOpen ||
+        fishingModalOpen ||
         visitorsModalOpen ||
         homesteadHubOpen ||
         wellModalOpen ||
@@ -1935,6 +1942,7 @@ export function App() {
                 onOpenOrderBoard={() => handleOpenOrderBoard('orderBoard')}
                 onOpenBoatDock={handleOpenBoatDock}
                 onOpenVisitors={() => setVisitorsModalOpen(true)}
+                onOpenFishing={() => setFishingModalOpen(true)}
                 onOpenVault={() => setVaultModalOpen(true)}
                 onOpenTitleMenu={() => setTitleScreenOpen(true)}
                 onOpenAutoFarm={() => {
@@ -2311,6 +2319,21 @@ export function App() {
                       : 'Updated farmer outfit!',
                   );
                 });
+              }}
+              onClaimSeasonalTier={async (tierIndex) => {
+                try {
+                  const res = await apiClient.claimSeasonalTier(profile.id, tierIndex);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(`+${res.rewardBucks} B`, 'bucks', 50, 36);
+                  showToast(
+                    `Seasonal Reward Claimed: +${res.rewardBucks} B, +${res.rewardFreeWater.toFixed(2)} Free W!`,
+                  );
+                  return res;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Seasonal claim failed');
+                  return null;
+                }
               }}
             />
           )}
@@ -2819,6 +2842,27 @@ export function App() {
                   audioRef.current?.playOrderComplete();
                   showToast(`Admin ${decision}: withdrawal ${res.withdrawal.status}.`);
                 });
+              }}
+            />
+          )}
+
+          {profile && fishingModalOpen && (
+            <FishingModal
+              profile={profile}
+              busy={busy}
+              onClose={() => setFishingModalOpen(false)}
+              onCastLine={async (timingScore) => {
+                try {
+                  const res = await apiClient.castFishingLine(profile.id, timingScore);
+                  applySnapshot(res.profile);
+                  audioRef.current?.playOrderComplete();
+                  pushFloatingReward(`+${res.bucksGained} B`, 'bucks', 52, 42);
+                  showToast(`Caught ${res.catchItem.label}! +${res.bucksGained} B & +2 ★`);
+                  return res;
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Fishing cast failed');
+                  return null;
+                }
               }}
             />
           )}

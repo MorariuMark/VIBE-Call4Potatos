@@ -404,6 +404,8 @@ export interface ProfileSnapshot {
   mysteryCrate: MysteryCrateSnapshot;
   cosmetics: FarmerCosmeticsSnapshot;
   monetization: MonetizationSnapshot;
+  fishing: FishingSnapshot;
+  seasonalEvent: SeasonalEventSnapshot;
   rainBarrel: RainBarrelSnapshot;
   quests: QuestStateSnapshot;
   buildings: BuildingSnapshot[];
@@ -990,4 +992,76 @@ export interface AdminReviewWithdrawalRequest {
 export interface AdminReviewWithdrawalResponse {
   withdrawal: WithdrawalRecord;
   circuitBreaker: CircuitBreakerSnapshot;
+}
+
+export type FishingCatchId =
+  | 'river_perch'
+  | 'brook_trout'
+  | 'driftwood_log'
+  | 'sunken_chest'
+  | 'tangled_weed';
+
+export interface FishingCatchDef {
+  id: FishingCatchId;
+  label: string;
+  weight: number;
+  baseBucks: number;
+  baseXp: number;
+  wood: number;
+}
+
+export interface FishingSnapshot {
+  cooldownSeconds: number;
+  ready: boolean;
+  remainingSeconds: number;
+  castsToday: number;
+  dailyCap: number;
+  castsRemaining: number;
+  table: FishingCatchDef[];
+}
+
+export interface CastFishingResponse {
+  profile: ProfileSnapshot;
+  catchItem: FishingCatchDef;
+  timingScore: number;
+  bucksGained: number;
+  xpGained: number;
+  woodGained: number;
+}
+
+export type SeasonalThemeId =
+  | 'spring_blossom'
+  | 'summer_berry'
+  | 'autumn_harvest'
+  | 'winter_frost';
+
+export interface SeasonalTierDef {
+  tierIndex: number;
+  label: string;
+  requiredPoints: number;
+  rewardBucks: number;
+  rewardFreeWater: number;
+  rewardSeedCropId: CropId;
+  rewardSeedQty: number;
+  claimed: boolean;
+}
+
+export interface SeasonalEventSnapshot {
+  weekKey: string;
+  themeId: SeasonalThemeId;
+  title: string;
+  subtitle: string;
+  points: number;
+  endsAtMs: number;
+  remainingSeconds: number;
+  tiers: SeasonalTierDef[];
+}
+
+export interface ClaimSeasonalTierResponse {
+  profile: ProfileSnapshot;
+  tierIndex: number;
+  rewardBucks: number;
+  rewardFreeWater: number;
+  rewardSeedCropId: CropId;
+  rewardSeedQty: number;
 }

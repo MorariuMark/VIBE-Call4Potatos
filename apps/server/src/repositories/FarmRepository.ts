@@ -92,6 +92,11 @@ import {
   loadHarvestWheelSnapshot,
   loadMysteryCrateSnapshot,
 } from './RetentionRepository.js';
+import {
+  addSeasonalPointsInTx,
+  loadFishingSnapshot,
+  loadSeasonalEventSnapshot,
+} from './StretchRepository.js';
 import { syncPendingGoldLotsInTx } from './solvency.js';
 import {
   loadBeautyXpBonusPct,
@@ -203,6 +208,8 @@ export class FarmRepository {
       this.db.prepare('DELETE FROM revenue_events WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profile_accounts WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM withdrawals WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM fishing_catches WHERE profile_id = ?').run(profileId);
+      this.db.prepare('DELETE FROM seasonal_event_progress WHERE profile_id = ?').run(profileId);
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId);
       this.seedProfileRows(profileId, existingName, nowMs);
     });
@@ -437,6 +444,8 @@ export class FarmRepository {
       mysteryCrate: loadMysteryCrateSnapshot(this.db, profileId),
       cosmetics: loadFarmerCosmeticsSnapshot(this.db, profileId, level),
       monetization: loadMonetizationSnapshot(this.db, profileId, nowMs),
+      fishing: loadFishingSnapshot(this.db, profileId, nowMs),
+      seasonalEvent: loadSeasonalEventSnapshot(this.db, profileId, nowMs),
       rainBarrel,
       quests: loadQuestStateSnapshot(this.db, profileId, nowMs),
       buildings,
@@ -680,6 +689,7 @@ export class FarmRepository {
       if (goldenHarvest) {
         emitGameEventInTx(this.db, profileId, 'golden_harvest', 1, nowMs);
       }
+      addSeasonalPointsInTx(this.db, profileId, 1, nowMs);
     });
 
     return {
@@ -2127,6 +2137,13 @@ export class FarmRepository {
              WHERE profile_id = ?`,
           )
           .run(shiftMs, shiftMs, profileId);
+        this.db
+          .prepare(
+            `UPDATE fishing_catches
+             SET caught_at_ms = caught_at_ms - ?
+             WHERE profile_id = ?`,
+          )
+          .run(shiftMs, profileId);
       }
 
       if (patch.triggerWorldEvent) {
@@ -2292,6 +2309,7 @@ export class FarmRepository {
         nowMs,
       );
       emitGameEventInTx(this.db, profileId, 'truck_order_complete', 1, nowMs);
+      addSeasonalPointsInTx(this.db, profileId, 3, nowMs);
 
       const slotIndex = Number(row.slot_index);
       const isPremium = Boolean(row.is_premium);

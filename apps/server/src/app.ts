@@ -38,6 +38,7 @@ import {
   isValidOfferwallProvider,
   isValidPayoutMethod,
 } from './repositories/MonetizationRepository.js';
+import { StretchRepository } from './repositories/StretchRepository.js';
 import { WorkshopRepository } from './repositories/WorkshopRepository.js';
 import {
   assertCropId,
@@ -74,6 +75,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   const livingValleyRepo = new LivingValleyRepository(db, repo, runtime);
   const authRepo = new AuthRepository(db, repo, runtime);
   const monetizationRepo = new MonetizationRepository(db, repo, runtime);
+  const stretchRepo = new StretchRepository(db, repo, runtime);
   const adProvider = new StubAdProvider(db, runtime);
 
   const app = Fastify({ logger: options.logger ?? false });
@@ -512,6 +514,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       throw new DomainError(400, 'EMPTY_COSMETICS_UPDATE', 'Provide hatId, shirtId, or farmSignText');
     }
     return retentionRepo.updateCosmetics(id, { hatId, shirtId, farmSignText });
+  });
+
+  app.post('/api/profiles/:id/fishing/cast', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { timingScore?: unknown };
+    let timingScore = 50;
+    if (body.timingScore !== undefined) {
+      if (
+        typeof body.timingScore !== 'number' ||
+        !Number.isFinite(body.timingScore) ||
+        body.timingScore < 0 ||
+        body.timingScore > 100
+      ) {
+        throw new DomainError(400, 'INVALID_TIMING_SCORE', 'timingScore must be between 0 and 100');
+      }
+      timingScore = body.timingScore;
+    }
+    return stretchRepo.castFishingLine(id, timingScore);
+  });
+
+  app.post('/api/profiles/:id/seasonal/claim', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { tierIndex?: unknown };
+    if (
+      typeof body.tierIndex !== 'number' ||
+      !Number.isInteger(body.tierIndex) ||
+      body.tierIndex < 0 ||
+      body.tierIndex > 2
+    ) {
+      throw new DomainError(400, 'INVALID_SEASONAL_TIER', 'tierIndex must be 0, 1, or 2');
+    }
+    return stretchRepo.claimSeasonalTier(id, body.tierIndex);
   });
 
   app.post('/api/profiles/:id/account/bind', async (req) => {

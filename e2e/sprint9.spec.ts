@@ -176,6 +176,20 @@ test.describe('Sprint 9 Playtest G (Title Screen, Responsive, Perf Leak & Lv 1->
       await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-golden-path-lv10.png') });
 
+      // 6. Stretch S9.6: Dock Fishing cast + 7-Day Seasonal Event tab
+      await page.getByTestId('open-fishing-btn').click();
+      await expect(page.getByTestId('fishing-modal')).toBeVisible();
+      await page.getByTestId('fishing-reel-btn').click();
+      await expect(page.getByTestId('fishing-last-catch')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('close-fishing-modal-btn').click();
+
+      await page.getByTestId('open-homestead-btn').click();
+      await page.getByTestId('homestead-tab-season').click();
+      await expect(page.getByTestId('homestead-season-panel')).toBeVisible();
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-stretch-fishing-season.png') });
+      await page.getByTestId('close-homestead-modal-btn').click();
+
       expect(consoleErrors).toEqual([]);
     } finally {
       await request.delete(`${API_BASE}/profiles/${profileId}`);

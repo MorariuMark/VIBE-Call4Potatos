@@ -100,6 +100,8 @@ describe('API input hardening (P0.3)', () => {
         { label: 'convert gold invalid source', method: 'POST', url: `/api/profiles/${profileId}/gold/convert-to-bucks`, payload: { amountGold: 10, source: 'stolen' } },
         { label: 'withdrawal invalid method', method: 'POST', url: `/api/profiles/${profileId}/withdrawals`, payload: { method: 'cash_envelope', destination: 'user@example.com', amountGold: 1000 } },
         { label: 'withdrawal below minimum', method: 'POST', url: `/api/profiles/${profileId}/withdrawals`, payload: { method: 'paypal', destination: 'user@example.com', amountGold: 1000 } },
+        { label: 'fishing timingScore out of range', method: 'POST', url: `/api/profiles/${profileId}/fishing/cast`, payload: { timingScore: 150 } },
+        { label: 'seasonal claim bad tierIndex', method: 'POST', url: `/api/profiles/${profileId}/seasonal/claim`, payload: { tierIndex: 9 } },
       ];
 
       for (const c of invalidCases) {
