@@ -6,14 +6,40 @@ import {
   type RainstormBoostSnapshot,
   type StartAdResponse,
 } from '@valleyyield/shared';
-import { useEffect, useState } from 'react';
-import { CrowShooterGame, type MinigameRewardResult } from '../minigames/crowShooter/CrowShooterGame.js';
-import { WhackAMoleGame } from '../minigames/whackAMole/WhackAMoleGame.js';
-import { FarmMemoryGame } from '../minigames/farmMemory/FarmMemoryGame.js';
-import { CropCrushGame } from '../minigames/cropCrush/CropCrushGame.js';
-import { RainCatcherGame } from '../minigames/rainCatcher/RainCatcherGame.js';
-import { WellPumpGame } from '../minigames/wellPump/WellPumpGame.js';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import type { MinigameRewardResult } from '../minigames/crowShooter/CrowShooterGame.js';
 import { StubAdOverlay } from './StubAdOverlay.js';
+
+const CrowShooterGame = lazy(() =>
+  import('../minigames/crowShooter/CrowShooterGame.js').then((m) => ({
+    default: m.CrowShooterGame,
+  })),
+);
+const WhackAMoleGame = lazy(() =>
+  import('../minigames/whackAMole/WhackAMoleGame.js').then((m) => ({
+    default: m.WhackAMoleGame,
+  })),
+);
+const FarmMemoryGame = lazy(() =>
+  import('../minigames/farmMemory/FarmMemoryGame.js').then((m) => ({
+    default: m.FarmMemoryGame,
+  })),
+);
+const CropCrushGame = lazy(() =>
+  import('../minigames/cropCrush/CropCrushGame.js').then((m) => ({
+    default: m.CropCrushGame,
+  })),
+);
+const RainCatcherGame = lazy(() =>
+  import('../minigames/rainCatcher/RainCatcherGame.js').then((m) => ({
+    default: m.RainCatcherGame,
+  })),
+);
+const WellPumpGame = lazy(() =>
+  import('../minigames/wellPump/WellPumpGame.js').then((m) => ({
+    default: m.WellPumpGame,
+  })),
+);
 
 export interface WellMinigameRewardResult extends MinigameRewardResult {
   roundId: string;
@@ -388,6 +414,13 @@ export function WellMinigameModal({
         </div>
 
         {/* Body: Playable Mini-Game OR Thumbnails Grid */}
+        <Suspense
+          fallback={
+            <div className="wood-inner p-6 text-center pixel-font text-xs font-bold text-[#4a2610]">
+              Loading mini-game...
+            </div>
+          }
+        >
         {isRainCatcher ? (
           <RainCatcherGame
             onBackToWell={() => {
@@ -529,6 +562,7 @@ export function WellMinigameModal({
             })}
           </div>
         )}
+        </Suspense>
 
         {lastCompleted && !lastCompleted.claimed2x && onStartAd && onClaim2xVideo && (
           <div className="rounded bg-[#fff8dc] border-2 border-[#d99b1e] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">

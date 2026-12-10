@@ -232,6 +232,7 @@ export class ValleySceneManager {
   private isPlaying = true;
   private timeOfDay: TimeOfDay = 'day';
   private rainstorm = false;
+  private lastPerfStats: PerfStats | null = null;
   private rafId = 0;
   private disposed = false;
 
@@ -329,6 +330,22 @@ export class ValleySceneManager {
     });
     this.renderer.setPixelRatio(this.perfGuard.getRecommendedPixelRatio(window.devicePixelRatio));
     this.setTimeOfDay(this.timeOfDay, this.rainstorm);
+
+    (
+      window as unknown as {
+        __valleyPerf?: {
+          getStats: () => {
+            geometries: number;
+            textures: number;
+            drawCalls: number;
+            triangles: number;
+            fps: number;
+          };
+        };
+      }
+    ).__valleyPerf = {
+      getStats: () => this.getPerfStats(),
+    };
 
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -1014,13 +1031,31 @@ export class ValleySceneManager {
     this.postFx.render();
     const stats = this.perfGuard.recordFrame(performance.now(), this.renderer);
     if (stats) {
+      this.lastPerfStats = stats;
       this.callbacks.onPerfStats?.(stats);
     }
   };
 
+  getPerfStats(): {
+    geometries: number;
+    textures: number;
+    drawCalls: number;
+    triangles: number;
+    fps: number;
+  } {
+    return {
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      fps: this.lastPerfStats ? Math.round(this.lastPerfStats.fps) : 60,
+    };
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    delete (window as unknown as { __valleyPerf?: unknown }).__valleyPerf;
     cancelAnimationFrame(this.rafId);
 
     this.resizeObserver.disconnect();
