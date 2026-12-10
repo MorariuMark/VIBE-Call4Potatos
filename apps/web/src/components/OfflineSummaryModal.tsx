@@ -21,6 +21,9 @@ export function OfflineSummaryModal({
   return (
     <div
       data-testid="offline-summary-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="While You Were Away Summary"
       className="pointer-events-auto absolute inset-0 z-50 bg-black/60 flex items-center justify-center p-3"
     >
       <div className="wood-panel w-full max-w-[440px] flex flex-col p-3.5 gap-2.5 text-[#3d210f]">

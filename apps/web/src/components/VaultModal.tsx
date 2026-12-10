@@ -91,6 +91,9 @@ export function VaultModal({
   return (
     <div
       data-testid="vault-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Valley Vault & Cashout Rails"
       className="pointer-events-auto absolute inset-0 z-40 bg-black/55 flex items-center justify-center p-2.5 sm:p-4"
     >
       <div className="wood-panel w-full max-w-[700px] max-h-[85vh] flex flex-col p-3 sm:p-4 gap-2.5 text-[#3d210f]">

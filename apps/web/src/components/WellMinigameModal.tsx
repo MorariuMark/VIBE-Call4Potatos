@@ -333,6 +333,9 @@ export function WellMinigameModal({
   return (
     <div
       data-testid="well-minigame-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Water Well Mini-Games"
       className="pointer-events-auto absolute inset-0 z-40 bg-black/60 flex items-center justify-center p-2 sm:p-3"
     >
       <div

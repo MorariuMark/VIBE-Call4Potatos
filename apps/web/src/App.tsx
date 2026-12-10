@@ -51,7 +51,7 @@ import {
 import { FpsCounter } from './components/FpsCounter.js';
 import { GraphicsDrawer } from './components/GraphicsDrawer.js';
 import { HomesteadHubModal } from './components/HomesteadHubModal.js';
-import { Hotbar, toolIdToCropId } from './components/Hotbar.js';
+import { Hotbar, buildHotbarShortcutEntries, toolIdToCropId } from './components/Hotbar.js';
 import { LevelUpModal } from './components/LevelUpModal.js';
 import { MarketModal } from './components/MarketModal.js';
 import { OfflineSummaryModal } from './components/OfflineSummaryModal.js';
@@ -1122,6 +1122,133 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [editMode, handleRotateSelected]);
+
+  // S9.4 Accessibility keyboard shortcuts: 1-9 (Hotbar), E (Edit Mode), Esc (Close active modal/Edit Mode)
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (titleScreenOpen) {
+          setTitleScreenOpen(false);
+          return;
+        }
+        if (vaultModalOpen) {
+          setVaultModalOpen(false);
+          return;
+        }
+        if (visitorsModalOpen) {
+          setVisitorsModalOpen(false);
+          return;
+        }
+        if (homesteadHubOpen) {
+          setHomesteadHubOpen(false);
+          return;
+        }
+        if (wellModalOpen) {
+          setWellModalOpen(false);
+          return;
+        }
+        if (rainBarrelModalOpen) {
+          setRainBarrelModalOpen(false);
+          return;
+        }
+        if (farmModalTab) {
+          setFarmModalTab(null);
+          return;
+        }
+        if (marketModalOpen) {
+          setMarketModalOpen(false);
+          return;
+        }
+        if (woodpileModalOpen) {
+          setWoodpileModalOpen(false);
+          return;
+        }
+        if (autoFarmModalOpen) {
+          setAutoFarmModalOpen(false);
+          return;
+        }
+        if (orderBoardOpen) {
+          setOrderBoardOpen(false);
+          return;
+        }
+        if (boatDockOpen) {
+          setBoatDockOpen(false);
+          return;
+        }
+        if (productionTab) {
+          setProductionTab(null);
+          return;
+        }
+        if (animalBarnOpen) {
+          setAnimalBarnOpen(false);
+          return;
+        }
+        if (selectedPlotId) {
+          setSelectedPlotId(null);
+          return;
+        }
+        if (devModalOpen) {
+          setDevModalOpen(false);
+          return;
+        }
+        if (editMode) {
+          handleRequestCloseEditMode();
+        }
+        return;
+      }
+
+      const anyModalOpen =
+        titleScreenOpen ||
+        vaultModalOpen ||
+        visitorsModalOpen ||
+        homesteadHubOpen ||
+        wellModalOpen ||
+        rainBarrelModalOpen ||
+        Boolean(farmModalTab) ||
+        marketModalOpen ||
+        woodpileModalOpen ||
+        autoFarmModalOpen ||
+        orderBoardOpen ||
+        boatDockOpen ||
+        Boolean(productionTab) ||
+        animalBarnOpen ||
+        devModalOpen;
+      if (anyModalOpen) return;
+
+      if (e.key === 'e' || e.key === 'E') {
+        handleToggleEditMode();
+        return;
+      }
+
+      if (/^[1-9]$/.test(e.key) && profile) {
+        const idx = Number(e.key) - 1;
+        const entries = buildHotbarShortcutEntries(profile.level, profile.inventory);
+        const picked = entries[idx];
+        if (!picked) return;
+        if (picked.id === 'shed_inspect') {
+          handleOpenShed();
+        } else {
+          setActiveTool(picked.id);
+          showToast(`Equipped (${e.key}): ${picked.label}`);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  });
 
   const selectedEditPlacement = useMemo(
     () => draftPlacements.find((p) => p.id === selectedEditId) ?? null,

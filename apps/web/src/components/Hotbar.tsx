@@ -134,6 +134,27 @@ function SeedPixelIcon({ cropId }: { cropId: CropId }) {
   }
 }
 
+export function buildHotbarShortcutEntries(
+  level: number,
+  inventory: Record<string, number>,
+): Array<{ id: HotbarToolId; label: string }> {
+  const seedEntries = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
+    .filter((crop) => level >= crop.unlockLevel || (inventory[`seed:${crop.id}`] ?? 0) > 0)
+    .map((crop) => ({
+      id: `${crop.id}_seeds` as HotbarToolId,
+      label: `${crop.name} Seeds (x${inventory[`seed:${crop.id}`] ?? 0})`,
+    }));
+
+  return [
+    { id: 'hoe', label: 'Copper Hoe (Smart Farm / Harvest)' },
+    { id: 'watering_can', label: 'Watering Can' },
+    { id: 'axe', label: 'Wood Axe (Chop Pine Trees)' },
+    ...seedEntries,
+    { id: 'shed_inspect', label: 'Shed & Storage' },
+    { id: 'lantern', label: 'Inspect Plot (Open Modal)' },
+  ];
+}
+
 export function Hotbar({ activeTool, level, inventory, onSelectTool, onOpenShed }: HotbarProps) {
   const seedSlots = (Object.values(CROP_CONFIGS) as Array<(typeof CROP_CONFIGS)[CropId]>)
     .filter((crop) => level >= crop.unlockLevel || (inventory[`seed:${crop.id}`] ?? 0) > 0)
@@ -231,6 +252,8 @@ export function Hotbar({ activeTool, level, inventory, onSelectTool, onOpenShed 
           key={slot.id}
           type="button"
           title={slot.label}
+          aria-label={slot.label}
+          aria-pressed={activeTool === slot.id}
           data-testid={`hotbar-${slot.id}`}
           onClick={() => {
             if (slot.onClick) {
